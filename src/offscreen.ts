@@ -179,7 +179,8 @@ function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (
     message.type !== "OFFSCREEN_CREATE_BLOB_URL" &&
-    message.type !== "OFFSCREEN_REVOKE_BLOB_URL"
+    message.type !== "OFFSCREEN_REVOKE_BLOB_URL" &&
+    message.type !== "OFFSCREEN_DOWNLOAD"
   ) {
     return false;
   }
@@ -189,6 +190,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   try {
+    /*
+     * A download from a link, so no other extension can drop its
+     * name (see link-download.ts, whose clickDownloadLink() this
+     * is - a classic script can't import it). background.ts finds
+     * the download's id itself: this document has no
+     * chrome.downloads.
+     */
+    if (message.type === "OFFSCREEN_DOWNLOAD") {
+      if (
+        typeof message.url !== "string" ||
+        !message.url.startsWith("blob:") ||
+        typeof message.filename !== "string"
+      ) {
+        throw new Error("Invalid download request.");
+      }
+
+      const link = document.createElement("a");
+
+      link.href = message.url;
+      link.download = message.filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      sendResponse({ success: true });
+
+      return false;
+    }
+
     if (message.type === "OFFSCREEN_REVOKE_BLOB_URL") {
       if (typeof message.url === "string" && message.url.startsWith("blob:")) {
         URL.revokeObjectURL(message.url);

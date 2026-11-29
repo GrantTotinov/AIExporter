@@ -961,6 +961,160 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
       });
       expect(offscreenCreateDocument).toHaveBeenCalledTimes(1);
     });
+
+    /*
+     * Chrome has chrome.downloads.onDeterminingFilename, where a
+     * download manager extension answering without a name drops
+     * the one given to chrome.downloads.download() (issue #11).
+     * See link-download.ts.
+     */
+    describe("where another extension can drop a download's name", () => {
+      type Suggest = (suggestion?: chrome.downloads.FilenameSuggestion) => void;
+      type Determiner = (item: chrome.downloads.DownloadItem, suggest: Suggest) => void;
+
+      const onCreatedListeners = new Set<(item: chrome.downloads.DownloadItem) => void>();
+      const determiners = new Set<Determiner>();
+      const downloads = (globalThis as any).chrome.downloads;
+
+      /* What Chrome passes each listener's suggest(), by download id */
+      function determine(id: number, url: string): Record<number, unknown[]> {
+        const answers: Record<number, unknown[]> = {};
+
+        for (const listener of determiners) {
+          listener({ id, url } as chrome.downloads.DownloadItem, (...args) => {
+            answers[id] = args;
+          });
+        }
+
+        return answers;
+      }
+
+      beforeEach(() => {
+        onCreatedListeners.clear();
+        determiners.clear();
+        downloads.onDeterminingFilename = {
+          addListener: (listener: Determiner) => determiners.add(listener),
+          removeListener: (listener: Determiner) => determiners.delete(listener),
+          hasListener: (listener: Determiner) => determiners.has(listener),
+        };
+        downloads.onCreated = {
+          addListener: (listener: (item: chrome.downloads.DownloadItem) => void) =>
+            onCreatedListeners.add(listener),
+          removeListener: (listener: (item: chrome.downloads.DownloadItem) => void) =>
+            onCreatedListeners.delete(listener),
+        };
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+        delete downloads.onDeterminingFilename;
+        delete downloads.onCreated;
+      });
+
+      it("saves it from a link in the offscreen document when no Save as window is asked for", async () => {
+        runtimeSendMessage.mockImplementation(async (message: { type: string }) => {
+          if (message.type === "OFFSCREEN_CREATE_BLOB_URL") {
+            return { success: true, url: offscreenUrl };
+          }
+
+          if (message.type === "OFFSCREEN_DOWNLOAD") {
+            for (const listener of onCreatedListeners) {
+              listener({ id: 9, url: offscreenUrl } as chrome.downloads.DownloadItem);
+            }
+          }
+
+          return { success: true };
+        });
+
+        const response = await dispatchMessage(
+          validDownloadStartMessage({ saveAs: false, tabId: 7 }),
+        );
+
+        expect(response).toEqual({ success: true, data: { downloadId: 9 } });
+        expect(runtimeSendMessage).toHaveBeenCalledWith({
+          type: "OFFSCREEN_DOWNLOAD",
+          url: offscreenUrl,
+          filename: "conversation.md",
+        });
+        expect(downloadsDownload).not.toHaveBeenCalled();
+        expect(onCreatedListeners.size).toBe(0);
+
+        emitDownloadChanged({
+          id: 9,
+          state: { previous: "in_progress", current: "complete" },
+        } as chrome.downloads.DownloadDelta);
+
+        expect(tabsSendMessage).toHaveBeenCalledWith(7, {
+          type: "SHOW_EXPORT_SUCCESS",
+        });
+      });
+
+      it("falls back to downloads.download() when the link fails", async () => {
+        runtimeSendMessage.mockImplementation(async (message: { type: string }) =>
+          message.type === "OFFSCREEN_CREATE_BLOB_URL"
+            ? { success: true, url: offscreenUrl }
+            : { success: false, error: "no document" },
+        );
+
+        const response = await dispatchMessage(validDownloadStartMessage({ saveAs: false }));
+
+        expect(response).toEqual({ success: true, data: { downloadId: 1 } });
+        expect(downloadsDownload).toHaveBeenCalledWith({
+          url: offscreenUrl,
+          filename: "conversation.md",
+          saveAs: false,
+        });
+      });
+
+      it("falls back to downloads.download() when no download starts in 5 s", async () => {
+        vi.useFakeTimers();
+
+        const response = dispatchMessage(validDownloadStartMessage({ saveAs: false }));
+
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(downloadsDownload).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(await response).toEqual({ success: true, data: { downloadId: 1 } });
+        expect(onCreatedListeners.size).toBe(0);
+      });
+
+      it("keeps the Save as window and hands Chrome the name again, for its own download only", async () => {
+        let answers: Record<number, unknown[]> = {};
+
+        downloadsDownload.mockImplementation(async () => {
+          answers = {
+            ...determine(5, "https://example.com/report.pdf"),
+            ...determine(1, offscreenUrl),
+          };
+
+          return 1;
+        });
+
+        const response = await dispatchMessage(validDownloadStartMessage({ saveAs: true }));
+
+        expect(response).toEqual({ success: true, data: { downloadId: 1 } });
+        expect(downloadsDownload).toHaveBeenCalledWith({
+          url: offscreenUrl,
+          filename: "conversation.md",
+          saveAs: true,
+        });
+        expect(answers[1]).toEqual([{ filename: "conversation.md" }]);
+        expect(answers[5]).toEqual([]);
+        // Gone once Chrome has the answer, not before
+        expect(downloadsSearch).toHaveBeenCalledWith({ id: 1 });
+        await vi.waitFor(() => expect(determiners.size).toBe(0));
+      });
+
+      it("stops listening when downloads.download() turns the name down", async () => {
+        downloadsDownload.mockRejectedValue(new Error("Download canceled"));
+
+        const response = await dispatchMessage(validDownloadStartMessage({ saveAs: true }));
+
+        expect(response).toMatchObject({ success: false });
+        expect(determiners.size).toBe(0);
+      });
+    });
   });
 
   /*
