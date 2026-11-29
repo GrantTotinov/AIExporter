@@ -27,10 +27,12 @@ export interface Settings {
    * dialog on every export instead of silently dropping the
    * file into the default Downloads folder. This lets people
    * choose a different folder each time (e.g. a Dropbox/
-   * OneDrive sync folder) - identical behavior in Chrome and
-   * Firefox, since chrome.downloads.download's saveAs option
-   * is part of the shared WebExtensions API surface both
-   * browsers implement the same way.
+   * OneDrive sync folder). Exports in Chrome and Edge save from
+   * a link instead, so a download manager extension can't take
+   * their names away (see link-download.ts): there the
+   * browser's own "Ask where to save each file" setting decides
+   * and this one only holds where that falls back to
+   * chrome.downloads.download().
    */
   askWhereToSave: boolean;
   /*

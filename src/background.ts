@@ -21,6 +21,7 @@ import type { NotionBlock } from "./notion-blocks.ts";
 import { initI18n, t } from "./i18n.ts";
 import { decodeBase64, copyToArrayBuffer, encodeBlobBase64 } from "./zip.ts";
 import { asciiFileName, isSafeFileName } from "./file-names.ts";
+import { downloadByLink, downloadNamesCanBeTaken } from "./link-download.ts";
 import {
   CHAT_SITE_NAMES,
   PAGE_READ_SITES,
@@ -360,8 +361,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
        * characters" in Firefox) gets a plain ASCII one instead,
        * rather than the export failing over its name.
        */
-      const downloadId = await download(message.filename).catch(
-        (error: unknown) => {
+      const downloadNamed = (): Promise<number> =>
+        download(message.filename).catch((error: unknown) => {
           const fallback = asciiFileName(message.filename);
 
           if (
@@ -372,8 +373,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
 
           return download(fallback);
-        },
-      );
+        });
+
+      /*
+       * Where another extension can take the name away (see
+       * link-download.ts), the offscreen document - which made
+       * the blob: URL - saves it from a link instead.
+       */
+      const downloadId = downloadNamesCanBeTaken()
+        ? await downloadByLink(
+            url,
+            async () => {
+              const response = await chrome.runtime.sendMessage({
+                type: "OFFSCREEN_DOWNLOAD",
+                url,
+                filename: message.filename,
+              });
+
+              if (!response?.success) {
+                throw new Error(response?.error ?? "Could not start the download.");
+              }
+            },
+            downloadNamed,
+          )
+        : await downloadNamed();
 
       trackedDownloadIds.add(downloadId);
       pendingObjectUrls.set(downloadId, objectUrl);

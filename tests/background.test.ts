@@ -961,6 +961,104 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
       });
       expect(offscreenCreateDocument).toHaveBeenCalledTimes(1);
     });
+
+    /*
+     * Chrome has chrome.downloads.onDeterminingFilename, so a
+     * download manager extension can take the name given to
+     * chrome.downloads.download() away (the export then gets its
+     * blob: URL's name). The offscreen document saves the file
+     * from a link instead, and the download's id comes from
+     * onCreated.
+     */
+    describe("where another extension can name downloads", () => {
+      const onCreatedListeners = new Set<
+        (item: chrome.downloads.DownloadItem) => void
+      >();
+      const downloads = (globalThis as any).chrome.downloads;
+
+      beforeEach(() => {
+        onCreatedListeners.clear();
+        downloads.onDeterminingFilename = { addListener: vi.fn() };
+        downloads.onCreated = {
+          addListener: (listener: (item: chrome.downloads.DownloadItem) => void) =>
+            onCreatedListeners.add(listener),
+          removeListener: (listener: (item: chrome.downloads.DownloadItem) => void) =>
+            onCreatedListeners.delete(listener),
+        };
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+        delete downloads.onDeterminingFilename;
+        delete downloads.onCreated;
+      });
+
+      it("has the offscreen document save it from a link", async () => {
+        runtimeSendMessage.mockImplementation(async (message: { type: string }) => {
+          if (message.type === "OFFSCREEN_CREATE_BLOB_URL") {
+            return { success: true, url: offscreenUrl };
+          }
+
+          if (message.type === "OFFSCREEN_DOWNLOAD") {
+            for (const listener of onCreatedListeners) {
+              listener({ id: 9, url: offscreenUrl } as chrome.downloads.DownloadItem);
+            }
+          }
+
+          return { success: true };
+        });
+
+        const response = await dispatchMessage(validDownloadStartMessage({ tabId: 7 }));
+
+        expect(response).toEqual({ success: true, data: { downloadId: 9 } });
+        expect(runtimeSendMessage).toHaveBeenCalledWith({
+          type: "OFFSCREEN_DOWNLOAD",
+          url: offscreenUrl,
+          filename: "conversation.md",
+        });
+        expect(downloadsDownload).not.toHaveBeenCalled();
+        expect(onCreatedListeners.size).toBe(0);
+
+        emitDownloadChanged({
+          id: 9,
+          state: { previous: "in_progress", current: "complete" },
+        } as chrome.downloads.DownloadDelta);
+
+        expect(tabsSendMessage).toHaveBeenCalledWith(7, {
+          type: "SHOW_EXPORT_SUCCESS",
+        });
+      });
+
+      it("falls back to downloads.download() when the link fails", async () => {
+        runtimeSendMessage.mockImplementation(async (message: { type: string }) =>
+          message.type === "OFFSCREEN_CREATE_BLOB_URL"
+            ? { success: true, url: offscreenUrl }
+            : { success: false, error: "no document" },
+        );
+
+        const response = await dispatchMessage(validDownloadStartMessage());
+
+        expect(response).toEqual({ success: true, data: { downloadId: 1 } });
+        expect(downloadsDownload).toHaveBeenCalledWith({
+          url: offscreenUrl,
+          filename: "conversation.md",
+          saveAs: true,
+        });
+      });
+
+      it("falls back to downloads.download() when no download starts in 5 s", async () => {
+        vi.useFakeTimers();
+
+        const response = dispatchMessage(validDownloadStartMessage());
+
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(downloadsDownload).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(await response).toEqual({ success: true, data: { downloadId: 1 } });
+        expect(onCreatedListeners.size).toBe(0);
+      });
+    });
   });
 
   /*
