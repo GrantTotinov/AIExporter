@@ -183,6 +183,83 @@ describe("ChatGPT conversation with UI components", () => {
     expect(messages[13].content).toBe("![Image 1](images/image-001.png)");
   });
 
+  /*
+   * The pages give a question no parent, so the walk from
+   * current_node stopped at the first question it met. A chat whose
+   * last question got no answer (it failed, was stopped, or the chat
+   * hit its length limit) came out as that one question.
+   */
+  it("exports every turn when the chat ends in a question with no answer", async () => {
+    answerWith = () => {
+      const page = structuredClone(fixture.page);
+      const question = {
+        ...structuredClone(page.messages.find((message: any) => message.author.role === "user")),
+        id: "aaaaaaaa-0000-4000-8000-000000000001",
+        create_time: page.messages.at(-1).create_time + 60,
+        content: { content_type: "text", parts: ["One more thing: and Osaka?"] },
+      };
+
+      question.metadata = { ...question.metadata, turn_exchange_id: "aaaaaaaa-0000-4000-8000-000000000002" };
+      page.messages.push(question);
+      page.current_node = question.id;
+
+      return page;
+    };
+
+    const { messages } = await load(false);
+
+    expect(messages).toHaveLength(14);
+    expect(messages[0].content).toMatch(/Japan/);
+    expect(messages[13]).toMatchObject({ role: "user", content: "One more thing: and Osaka?" });
+  });
+
+  it("exports every turn when the last answer links all the way back to its question", async () => {
+    answerWith = () => {
+      const page = structuredClone(fixture.page);
+      const answer = page.messages.find((message: any) => message.id === page.current_node);
+      const question = page.messages.findLast((message: any) => message.author.role === "user");
+
+      answer.metadata.parent_id = question.id;
+
+      return page;
+    };
+
+    const { messages } = await load(false);
+
+    expect(messages).toHaveLength(13);
+    expect(messages[0]).toMatchObject({ role: "user" });
+  });
+
+  it("keeps the answer to a question that is only a picture when pictures aren't included", async () => {
+    let answerText = "";
+
+    answerWith = () => {
+      const page = structuredClone(fixture.page);
+      const question = page.messages.filter((message: any) => message.author.role === "user")[1];
+      const answer = page.messages.findLast(
+        (message: any) =>
+          message.author.role === "assistant" &&
+          message.end_turn === true &&
+          message.metadata.turn_exchange_id === question.metadata.turn_exchange_id,
+      );
+
+      question.content = {
+        content_type: "multimodal_text",
+        parts: [{ content_type: "image_asset_pointer", asset_pointer: "sediment://file_screenshot" }, ""],
+      };
+      answerText = answer.content.parts[0];
+
+      return page;
+    };
+
+    const { messages } = await load(false);
+
+    expect(messages).toHaveLength(12);
+    expect(messages[2]).toMatchObject({ role: "assistant" });
+    expect(answerText).not.toBe("");
+    expect(messages.some((message: any) => message.content.startsWith(answerText.slice(0, 30)))).toBe(true);
+  });
+
   it("turns each <Cite> into a note for the search results it names", async () => {
     const { messages } = await load(false);
     const itinerary = messages[1];

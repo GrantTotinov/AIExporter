@@ -894,14 +894,25 @@ function resolveActiveMessages(
   collected: Map<string, ApiMessage>,
   currentNode: string | null,
   downloadImagesLocally: boolean,
+  wholeTree: boolean,
 ): ApiMessage[] {
   const shown = (message: ApiMessage): boolean =>
     isExportableApiMessage(message, downloadImagesLocally) ||
     (downloadImagesLocally && isImageToolMessage(message));
-  const branch = activeBranch(rawById, currentNode).filter(shown);
 
-  if (branch.some((message) => message.author?.role === "user")) {
-    return branch;
+  /*
+   * Only the whole tree links every message to its parent, so only
+   * there does the walk from current_node reach the start. The pages
+   * give a question no parent: the walk stopped at the last question
+   * it met, and a chat ending in a question with no answer came out
+   * as that one question. Pages are put together by turn below.
+   */
+  if (wholeTree) {
+    const branch = activeBranch(rawById, currentNode).filter(shown);
+
+    if (branch.some((message) => message.author?.role === "user")) {
+      return branch;
+    }
   }
 
   const exportable = Array.from(collected.values());
@@ -935,20 +946,23 @@ function resolveActiveMessages(
   }
 
   // A turn whose answer is only a picture - or none yet - still has
-  // its question.
+  // its question, and one whose question can't be shown (only a
+  // picture, with pictures left out) still has its answer.
   const groupedTurns = Array.from(turnGroups.values()).filter(
-    (turn): turn is { user: ApiMessage; assistant?: ApiMessage; pictures: ApiMessage[] } =>
-      Boolean(turn.user),
+    (turn) => turn.user || turn.assistant,
   );
 
   if (groupedTurns.some((turn) => turn.assistant)) {
-    const turnTime = (turn: (typeof groupedTurns)[number]) =>
-      getApiMessageTime(turn.assistant ?? turn.pictures[0] ?? turn.user);
+    const turnTime = (turn: (typeof groupedTurns)[number]): number => {
+      const message = turn.assistant ?? turn.pictures[0] ?? turn.user;
+
+      return message ? getApiMessageTime(message) : Number.MAX_SAFE_INTEGER;
+    };
 
     groupedTurns.sort((a, b) => turnTime(a) - turnTime(b));
 
     return groupedTurns.flatMap(({ user, assistant, pictures }) => [
-      user,
+      ...(user ? [user] : []),
       ...(assistant ? [assistant] : []),
       ...pictures.sort((a, b) => getApiMessageTime(a) - getApiMessageTime(b)),
     ]);
@@ -1926,6 +1940,8 @@ async function loadEntireConversation(
 
   let pageNumber = 0;
   const currentNode = page.current_node ?? null;
+  // GET /backend-api/conversation/{id}, not the pages
+  const wholeTree = isRecord(page.mapping);
 
   collectPage(page);
 
@@ -1993,6 +2009,7 @@ async function loadEntireConversation(
     collected,
     currentNode,
     downloadImagesLocally,
+    wholeTree,
   );
 
   if (!currentNode) {
