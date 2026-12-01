@@ -18,11 +18,18 @@ jobs:
 
     steps:
       - name: "CLA Assistant"
+        # contains(), not ==: a sign comment copied from the bot's
+        # comment ends in blank lines ("...sign the CLA\r\n\r\n"), and
+        # == skipped it, so the signature was never saved. The action
+        # trims the comment and matches the phrase itself (its default
+        # phrase is this one, in any letter case).
         if: >
-          (github.event.comment.body == 'recheck' ||
-          github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') ||
-          github.event_name == 'pull_request_target'
-        uses: contributor-license/cla-action@v1
+          github.event_name == 'pull_request_target' ||
+          (github.event.issue.pull_request &&
+          (contains(github.event.comment.body, 'recheck') ||
+          contains(github.event.comment.body, 'I have read the CLA Document and I hereby sign the CLA')))
+        # Pinned to the commit v1 pointed at: this runs with write access
+        uses: contributor-license/cla-action@2e483ec09841118c52af4716e8875eb9832d1dd2 # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -36,8 +43,6 @@ jobs:
           custom-notsigned-prcomment: >
             Thanks for the PR! Before this can be merged, please read and agree
             to the Contributor License Agreement in CLA.md by posting the phrase below.
-
-          custom-pr-sign-comment: "I have read the CLA Document and I hereby sign the CLA"
 
           custom-allsigned-prcomment: "Thanks, all set. ✅"
 
