@@ -32,6 +32,7 @@ import {
   type ChatSite,
 } from "./chat-sites.ts";
 import { createZipBlob, decodeBase64, type ZipEntry } from "./zip.ts";
+import { downloadFromPage } from "./link-download.ts";
 import { convertChatGptReplies } from "./chatgpt-components.ts";
 import {
   EXPORT_FORMATS,
@@ -857,11 +858,11 @@ async function downloadZip(
    * It's released once the download is done.
    */
   const url = URL.createObjectURL(blob);
-  const downloadId = await chrome.downloads.download({
+  const downloadId = await downloadFromPage(
     url,
     filename,
-    saveAs: settings.askWhereToSave,
-  });
+    settings.askWhereToSave,
+  );
 
   const release = (delta: chrome.downloads.DownloadDelta): void => {
     if (

@@ -31,6 +31,7 @@ import {
 } from "./file-export.ts";
 import { conversationFileBase, localDate, uniqueName } from "./bulk-export.ts";
 import { createZipBlob, type ZipEntry } from "./zip.ts";
+import { downloadFromPage } from "./link-download.ts";
 import {
   parseConversationsJson,
   readConversationsJson,
@@ -326,11 +327,7 @@ async function exportSelected(): Promise<void> {
 
     const url = URL.createObjectURL(createZipBlob(entries));
 
-    await chrome.downloads.download({
-      url,
-      filename: `${folder}.zip`,
-      saveAs: settings.askWhereToSave,
-    });
+    await downloadFromPage(url, `${folder}.zip`, settings.askWhereToSave);
     // The page stays open, so the address can wait for the download.
     setTimeout(() => URL.revokeObjectURL(url), 120_000);
     showStatus(t("archive.saved", { count: targets.length }));

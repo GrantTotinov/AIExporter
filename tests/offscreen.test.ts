@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -129,5 +130,32 @@ describe("offscreen.ts download blob URLs", () => {
 
     expect(handled).toBe(false);
     expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("saves a blob: URL from a link with the file name on it", () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.href).toBe("blob:chrome-extension://test-extension-id/abc");
+        expect(this.download).toBe("claude-export-trip-ideas-2026-10-04.md");
+      });
+
+    expect(
+      send({
+        type: "OFFSCREEN_DOWNLOAD",
+        url: "blob:chrome-extension://test-extension-id/abc",
+        filename: "claude-export-trip-ideas-2026-10-04.md",
+      }).response,
+    ).toEqual({ success: true });
+    expect(
+      send({
+        type: "OFFSCREEN_DOWNLOAD",
+        url: "https://example.com/file.md",
+        filename: "file.md",
+      }).response,
+    ).toMatchObject({ success: false });
+
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("a")).toBeNull();
   });
 });

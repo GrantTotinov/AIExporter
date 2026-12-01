@@ -22,6 +22,11 @@ import { initI18n, t } from "./i18n.ts";
 import { decodeBase64, copyToArrayBuffer, encodeBlobBase64 } from "./zip.ts";
 import { asciiFileName, isSafeFileName } from "./file-names.ts";
 import {
+  downloadByLink,
+  downloadNamed,
+  downloadNamesCanBeTaken,
+} from "./link-download.ts";
+import {
   CHAT_SITE_NAMES,
   PAGE_READ_SITES,
   getChatSite,
@@ -352,7 +357,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       const url = objectUrl;
       const download = (filename: string): Promise<number> =>
-        chrome.downloads.download({ url, filename, saveAs: message.saveAs });
+        downloadNamed(url, filename, message.saveAs);
 
       /*
        * A browser that still turns the name down ("Invalid
@@ -360,8 +365,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
        * characters" in Firefox) gets a plain ASCII one instead,
        * rather than the export failing over its name.
        */
-      const downloadId = await download(message.filename).catch(
-        (error: unknown) => {
+      const downloadWithApi = (): Promise<number> =>
+        download(message.filename).catch((error: unknown) => {
           const fallback = asciiFileName(message.filename);
 
           if (
@@ -372,8 +377,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
 
           return download(fallback);
-        },
-      );
+        });
+
+      /*
+       * With no "Save as" window asked for, the offscreen
+       * document - which made the blob: URL - saves it from a
+       * link, so no other extension can drop its name (see
+       * link-download.ts).
+       */
+      const downloadId =
+        !message.saveAs && downloadNamesCanBeTaken()
+          ? await downloadByLink(
+              url,
+              async () => {
+                const response = await chrome.runtime.sendMessage({
+                  type: "OFFSCREEN_DOWNLOAD",
+                  url,
+                  filename: message.filename,
+                });
+
+                if (!response?.success) {
+                  throw new Error(response?.error ?? "Could not start the download.");
+                }
+              },
+              downloadWithApi,
+            )
+          : await downloadWithApi();
 
       trackedDownloadIds.add(downloadId);
       pendingObjectUrls.set(downloadId, objectUrl);
