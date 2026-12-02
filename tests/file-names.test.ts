@@ -48,6 +48,11 @@ describe("sanitizeFileName", () => {
     expect(sanitizeFileName("con")).toBe("con_");
     expect(sanitizeFileName("LPT1")).toBe("LPT1_");
     expect(sanitizeFileName("console")).toBe("console");
+    // Reserved before the first dot too; and the same name again
+    // is left as it is, as background.ts checks
+    expect(sanitizeFileName("con.txt")).toBe("con_.txt");
+    expect(sanitizeFileName("Con. tu ayuda")).toBe("Con_. tu ayuda");
+    expect(sanitizeFileName("Con_. tu ayuda")).toBe("Con_. tu ayuda");
   });
 
   it("caps long names without cutting a character in half", () => {

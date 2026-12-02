@@ -52,10 +52,31 @@ describe("stripMarkdown", () => {
 
   it("converts unordered list markers to bullets", () => {
     expect(stripMarkdown("- First\n- Second")).toBe("• First\n• Second");
+    expect(stripMarkdown("* First\n+ Second\n  * Nested")).toBe(
+      "• First\n• Second\n  • Nested",
+    );
   });
 
-  it("removes ordered list numbers", () => {
-    expect(stripMarkdown("1. First\n2. Second")).toBe("First\nSecond");
+  it("keeps ordered list numbers, which say the order", () => {
+    expect(stripMarkdown("1. First\n2. Second")).toBe("1. First\n2. Second");
+    expect(stripMarkdown("2024. was a year")).toBe("2024. was a year");
+  });
+
+  it("strips nested bold and italic, but not stars that multiply", () => {
+    expect(stripMarkdown("**bold *italic* bold**")).toBe("bold italic bold");
+    expect(stripMarkdown("***both***")).toBe("both");
+    expect(stripMarkdown("5 * 3 * 2 = 30")).toBe("5 * 3 * 2 = 30");
+    expect(stripMarkdown("~~gone~~ and ~~~")).toBe("gone and ~~~");
+  });
+
+  it("keeps escaped characters and inline code as they are", () => {
+    expect(stripMarkdown("5 \\* 3 and \\_x\\_")).toBe("5 * 3 and _x_");
+    expect(stripMarkdown("Use `a*b*c` and `**kwargs`")).toBe("Use a*b*c and **kwargs");
+    expect(stripMarkdown("| `x` | **y** |")).toBe("| x | y |");
+  });
+
+  it("doesn't take a NUL in the chat for held code", () => {
+    expect(stripMarkdown("a\u00000\u0000b\n```\ncode\n```")).toBe("a0b\ncode");
   });
 
   it("converts horizontal rules", () => {

@@ -102,7 +102,9 @@ function isInvisible(char: string): boolean {
   );
 }
 
-const RESERVED_NAME_RE = /^(?:con|prn|aux|nul|com\d|lpt\d|clock\$)(?:\.|$)/i;
+// Windows refuses these before the first dot too ("con.txt"), so
+// the "_" goes right after the word: "con_.txt".
+const RESERVED_NAME_RE = /^(con|prn|aux|nul|com\d|lpt\d|clock\$)(?=\.|$)/i;
 
 function truncateBytes(text: string, maxBytes: number): string {
   const encoder = new TextEncoder();
@@ -146,11 +148,10 @@ export function sanitizeFileName(text: string): string {
     .replace(/\.{2,}/g, ".")
     .replace(/ {2,}/g, " ")
     .replace(/(?: ?- ?){2,}/g, " - ")
-    .replace(END_TRIM_RE, "");
+    .replace(END_TRIM_RE, "")
+    .replace(RESERVED_NAME_RE, "$1_");
 
-  const name = truncateBytes(cleaned, MAX_NAME_BYTES).replace(END_TRIM_RE, "");
-
-  return RESERVED_NAME_RE.test(name) ? `${name}_` : name;
+  return truncateBytes(cleaned, MAX_NAME_BYTES).replace(END_TRIM_RE, "");
 }
 
 /*

@@ -749,12 +749,26 @@ interface ConversationPage {
   };
 }
 
-function normalizeConversationPage(page: ConversationPage): ConversationPage {
-  if (page.mapping) {
+/*
+ * A page, node or message that isn't an object - ChatGPT changing
+ * its answer - is left out rather than crashing the export with a
+ * "Cannot read properties of null".
+ */
+function normalizeConversationPage(raw: ConversationPage): ConversationPage {
+  const page: ConversationPage = isRecord(raw) ? raw : {};
+
+  if (isRecord(page.mapping)) {
     const messages: ApiMessage[] = [];
 
-    for (const [nodeId, node] of Object.entries(page.mapping)) {
-      if (!node.message) {
+    for (const [nodeId, entry] of Object.entries(page.mapping)) {
+      if (!isRecord(entry)) {
+        continue;
+      }
+
+      const node = entry as ApiMappingNode;
+      const message = isRecord(node.message) ? (node.message as ApiMessage) : null;
+
+      if (!message) {
         messages.push({
           id: nodeId,
           parent: node.parent,
@@ -764,10 +778,10 @@ function normalizeConversationPage(page: ConversationPage): ConversationPage {
       }
 
       messages.push({
-        ...node.message,
-        id: node.message.id ?? nodeId,
-        parent: node.parent ?? node.message.parent,
-        children: node.children ?? node.message.children,
+        ...message,
+        id: message.id ?? nodeId,
+        parent: node.parent ?? message.parent,
+        children: node.children ?? message.children,
       });
     }
 
@@ -777,17 +791,20 @@ function normalizeConversationPage(page: ConversationPage): ConversationPage {
     };
   }
 
-  const nestedMessages = page.messages?.filter(
+  const pageMessages = Array.isArray(page.messages)
+    ? (page.messages.filter(isRecord) as ApiMessage[])
+    : undefined;
+  const nestedMessages = pageMessages?.filter(
     (message) => message.message !== null && message.message !== undefined,
   );
 
   if (!nestedMessages || nestedMessages.length === 0) {
-    return page;
+    return { ...page, messages: pageMessages };
   }
 
   const messages: ApiMessage[] = [];
 
-  for (const rawNode of page.messages ?? []) {
+  for (const rawNode of pageMessages ?? []) {
     const node = rawNode as ApiMappingNode;
     messages.push({
       ...(node.message ?? {}),

@@ -24,21 +24,25 @@ function tableCells(row: string): string[] {
 }
 
 export function stripMarkdown(markdown: string): string {
-  const code: string[] = [];
+  const held: string[] = [];
+  const hold = (value: string): string => {
+    held.push(value);
+    return `${HELD}${held.length - 1}${HELD}`;
+  };
 
   /*
    * Fenced code blocks: drop the ``` fences and any
    * language tag, keep the code content as-is - held aside
    * meanwhile, so nothing below touches the code (a template
-   * literal's backticks, a "**kwargs").
+   * literal's backticks, a "**kwargs"). A NUL in the chat
+   * itself would read as a placeholder, so it goes first.
    */
-  let text = markdown.replace(
-    /^[ \t]*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^[ \t]*\1[`~]*[ \t]*$/gm,
-    (_match, _fence: string, body: string) => {
-      code.push(body.replace(/\n$/, ""));
-      return `${HELD}${code.length - 1}${HELD}`;
-    },
-  );
+  let text = markdown
+    .replace(new RegExp(HELD, "g"), "")
+    .replace(
+      /^[ \t]*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^[ \t]*\1[`~]*[ \t]*$/gm,
+      (_match, _fence: string, body: string) => hold(body.replace(/\n$/, "")),
+    );
 
   /*
    * A table without a header row - a ChatGPT summary card's
@@ -65,16 +69,41 @@ export function stripMarkdown(markdown: string): string {
   text = text.replace(/<small>([\s\S]*?)<\/small>/g, "$1");
 
   /*
-   * Inline code.
+   * Inline code, and characters escaped with a backslash ("5 \*
+   * 3"), are kept as they are - held aside like code blocks.
    */
-  text = text.replace(/`([^`]+)`/g, "$1");
+  text = text.replace(/`([^`\n]+)`/g, (_match, body: string) => hold(body));
+  text = text.replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, (_match, char: string) =>
+    hold(char),
+  );
 
   /*
-   * Bold / italic (order matters: bold before italic
-   * since ** contains *).
+   * Headings: drop leading #'s.
    */
-  text = text.replace(/\*\*([^*]+)\*\*/g, "$1");
-  text = text.replace(/\*([^*]+)\*/g, "$1");
+  text = text.replace(/^#{1,6}\s+/gm, "");
+
+  /*
+   * Blockquotes: drop leading "> ". Only a space or tab after the
+   * ">" goes with it - not the line break of an empty quote line,
+   * which would run the quote's paragraphs together.
+   */
+  text = text.replace(/^>[ \t]?/gm, "");
+
+  /*
+   * List markers: "- item", "* item" and "+ item" get a simple
+   * bullet; "1. item" keeps its number, which says the order.
+   * Before bold and italic, so "* item" isn't read as italic.
+   */
+  text = text.replace(/^(\s*)[-*+]\s+/gm, "$1• ");
+
+  /*
+   * Bold, italic, strikethrough - bold first, since ** contains *.
+   * As in the PDF (parseInline), a marker touches its text: the
+   * stars of "5 * 3 * 2" stay.
+   */
+  text = text.replace(/\*\*(?=\S)([^\n]+?)(?<=\S)\*\*/g, "$1");
+  text = text.replace(/\*(?=\S)([^*\n]+?)(?<=\S)\*/g, "$1");
+  text = text.replace(/~~(?=\S)([^~\n]+?)(?<=\S)~~/g, "$1");
 
   /*
    * Images: ![alt](url) -> alt (url). Handle the angle-
@@ -98,26 +127,6 @@ export function stripMarkdown(markdown: string): string {
   text = text.replace(/\[([^\]]*)\]\(([^)]+)\)/g, "$1 ($2)");
 
   /*
-   * Headings: drop leading #'s.
-   */
-  text = text.replace(/^#{1,6}\s+/gm, "");
-
-  /*
-   * Blockquotes: drop leading "> ". Only a space or tab after the
-   * ">" goes with it - not the line break of an empty quote line,
-   * which would run the quote's paragraphs together.
-   */
-  text = text.replace(/^>[ \t]?/gm, "");
-
-  /*
-   * List markers: "- item" / "1. item" -> keep the
-   * text, drop the markdown-specific marker but keep
-   * a simple bullet for readability.
-   */
-  text = text.replace(/^(\s*)-\s+/gm, "$1• ");
-  text = text.replace(/^(\s*)\d+\.\s+/gm, "$1");
-
-  /*
    * Horizontal rules.
    */
   text = text.replace(/^---+$/gm, "----------");
@@ -132,7 +141,9 @@ export function stripMarkdown(markdown: string): string {
    */
   text = text.replace(/\n{3,}/g, "\n\n");
 
-  return text
-    .replace(HELD_RE, (_match, index: string) => code[Number(index)])
-    .trim();
+  // Held text can hold more held text (a code span in a table cell)
+  const restore = (value: string): string =>
+    value.replace(HELD_RE, (_match, index: string) => restore(held[Number(index)] ?? ""));
+
+  return restore(text).trim();
 }
