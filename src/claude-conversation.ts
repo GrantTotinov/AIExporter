@@ -302,7 +302,9 @@ function getClaudeMessageTime(message: ClaudeChatMessage): number {
 export function resolveClaudeActiveBranch(
   conversation: ClaudeConversation,
 ): ClaudeChatMessage[] {
-  const messages = (conversation.chat_messages ?? []).filter(
+  const messages = (
+    Array.isArray(conversation.chat_messages) ? conversation.chat_messages : []
+  ).filter(
     (message): message is IdentifiedClaudeMessage =>
       isRecord(message) && typeof message.uuid === "string",
   );

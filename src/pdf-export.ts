@@ -2029,9 +2029,15 @@ export async function buildPdfBlob(
         ordered ? `${count}.` : BULLETS[level % BULLETS.length],
         rtl,
       );
+
+      // A wide number ("2024.") pushes its text over instead of
+      // running into it.
+      doc.setFont(SANS_FONT, "normal");
+      doc.setFontSize(bodyFontSize);
+      const textIndent = Math.max(indent, doc.getTextWidth(prefix) + 1.5);
       const lines = wrapWords(
         tokenizeRuns(parseInline(itemText), bodyFontSize),
-        blockWidth - inset - indent,
+        blockWidth - inset - textIndent,
         bodyFontSize,
       );
       // The marker sits on the first line's baseline, which a tall
@@ -2051,7 +2057,7 @@ export async function buildPdfBlob(
       );
       drawWrappedLines(
         lines,
-        blockLeft + (rtl ? 0 : inset + indent),
+        blockLeft + (rtl ? 0 : inset + textIndent),
         bodyFontSize,
         bodyLineHeight,
         true,

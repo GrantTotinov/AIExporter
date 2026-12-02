@@ -661,7 +661,15 @@ function renderList(
 
     while (open.length < level + 1) {
       open.push(tag);
-      html += index === 0 && block.start ? `<${tag} start="${block.start}">` : `<${tag}>`;
+      // A wide number ("2024.") gets room, not pushed off the page
+      const digits = String(Math.max(0, block.start ?? 1) + block.items.length).length;
+
+      html +=
+        index === 0 && block.start !== undefined
+          ? `<${tag} start="${block.start}"${
+              digits > 2 ? ` style="padding-inline-start:calc(${digits + 1}ch + 12px)"` : ""
+            }>`
+          : `<${tag}>`;
     }
 
     html += `<li dir="auto">${inline(item)}`;

@@ -147,7 +147,9 @@ describe("ChatGPT conversation with UI components", () => {
     vi.restoreAllMocks();
   });
 
-  it("exports all seven turns, the generated picture last, downloaded", async () => {
+  // The first test loads the whole content script, which takes
+  // about 5 s while the other test files run alongside.
+  it("exports all seven turns, the generated picture last, downloaded", { timeout: 20_000 }, async () => {
     const { messages, images, downloads } = await load(true);
 
     expect(messages.map((message: any) => message.role)).toEqual(

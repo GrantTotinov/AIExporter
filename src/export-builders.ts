@@ -196,7 +196,12 @@ export function buildJson(messages: Message[]): string {
   );
 }
 
-function escapeCsvField(value: string): string {
+function escapeCsvField(text: string): string {
+  // Excel runs a cell that starts like a formula ("=SUM(A1)",
+  // "@x", "-2+3"); an apostrophe keeps it text. A "- item" bullet
+  // isn't one.
+  const value = /^(?:[=@\t\r]|[+-](?! ))/.test(text) ? `'${text}` : text;
+
   if (/[",\n\r]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
   }

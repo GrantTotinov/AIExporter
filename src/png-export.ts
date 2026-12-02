@@ -144,6 +144,20 @@ export async function buildPngBlob(
       Array.from(page.images).map((image) => image.decode().catch(() => undefined)),
     );
 
+    // A picture can't be scrolled: a table of many columns, or a
+    // long line of code, wraps to the page instead of being cut off.
+    for (const element of page.querySelectorAll<HTMLElement>(".table-wrap, .code pre")) {
+      if (element.scrollWidth > element.clientWidth + 1) {
+        const table = element.querySelector<HTMLElement>("table");
+        // The <code> inside a <pre> holds its own white-space: pre
+        const target = table ?? element.querySelector<HTMLElement>("code") ?? element;
+
+        target.style.cssText += table
+          ? ";table-layout:fixed;width:100%;overflow-wrap:anywhere"
+          : ";white-space:pre-wrap;overflow-wrap:anywhere";
+      }
+    }
+
     const total = Math.ceil(page.documentElement.scrollHeight);
     const boundaries = Array.from(page.querySelectorAll(".message")).map((message) =>
       Math.floor(message.getBoundingClientRect().top - 14),

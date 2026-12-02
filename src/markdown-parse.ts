@@ -217,9 +217,10 @@ export function preprocessRawContent(raw: string): string {
   );
 }
 
-function normalizeText(raw: string): string {
+// Inline code keeps its backslashes, as on the chat page: `a\*b`
+function normalizeText(raw: string, code = false): string {
   let text = stripNotes(decodeHtmlEntities(raw));
-  text = text.replace(MARKDOWN_ESCAPE_RE, "$1");
+  text = code ? text : text.replace(MARKDOWN_ESCAPE_RE, "$1");
   text = text.replace(CITATION_ARTIFACT_RE, "");
   text = text.replace(/[ \t]{2,}/g, " ");
   return text;
@@ -274,7 +275,9 @@ export type InlineStyle = Omit<InlineRun, "text">;
 const INLINE_TOKEN_RE = new RegExp(
   `${MATH_OPEN}([0-9]+)${MATH_CLOSE}|` +
     `${NOTE_OPEN}([0-9,]{0,200})${NOTE_CLOSE}|` +
-    /!\[[^\]]*\]\((?:[^()\s]|\([^()\s]*\))*\)|\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*\*(?=\S)([^*]+?)(?<=\S)\*\*\*|\*\*(?=\S)([^*]+?)(?<=\S)\*\*|`([^`]+)`|\*(?=\S)([^*]+?)(?<=\S)\*/.source,
+    /!\[[^\]]*\]\((?:[^()\s]|\([^()\s]*\))*\)|\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*\*(?=\S)((?:\\.|[^*\\])+?)(?<=\S)\*\*\*|\*\*(?=\S)((?:\\.|[^*\\])+?)(?<=\S)\*\*|`([^`]+)`|\*(?=\S)((?:\\.|[^*\\])+?)(?<=\S)\*/.source +
+    // An escaped character ("5 \* 3") is itself, never a marker
+    /|\\([\\`*_{}[\]()#+.!&>~|-])/.source,
   "g",
 );
 
@@ -283,7 +286,7 @@ export function parseInline(raw: string, style: InlineStyle = {}): InlineRun[] {
   let lastIndex = 0;
 
   function pushText(text: string, extra: InlineStyle = {}): void {
-    const normalized = normalizeText(text);
+    const normalized = normalizeText(text, extra.code);
 
     if (normalized !== "") {
       runs.push({ ...style, ...extra, text: normalized });
@@ -307,6 +310,7 @@ export function parseInline(raw: string, style: InlineStyle = {}): InlineRun[] {
       boldText,
       codeText,
       italicText,
+      escapedChar,
     ] = match;
 
     if (mathIndex !== undefined) {
@@ -334,6 +338,8 @@ export function parseInline(raw: string, style: InlineStyle = {}): InlineRun[] {
       pushText(codeText, { code: true });
     } else if (italicText !== undefined) {
       runs.push(...parseInline(italicText, { ...style, italic: true }));
+    } else if (escapedChar !== undefined) {
+      runs.push({ ...style, text: escapedChar });
     }
 
     lastIndex = index + match[0].length;
@@ -365,8 +371,9 @@ export type Block =
   | {
       type: "list";
       ordered: boolean;
-      // The first number, when not 1: a list that a code block or a
-      // blank line broke off ("2. Run it") goes on counting.
+      // The first number, when not 1 (0 too): a list that a code
+      // block or a blank line broke off ("2. Run it") goes on
+      // counting.
       start?: number;
       items: string[];
       nesting?: { level: number; ordered: boolean }[];
@@ -414,8 +421,12 @@ function splitTableRow(line: string): string[] {
  * typically pasted, not composed, and its line breaks are always
  * meaningful (a git log entry, a status list, ...).
  */
+// Every line end: CRLF, a lone CR, and Unicode's line and paragraph
+// separators (text copied out of a PDF has them)
+const LINE_END_RE = new RegExp(`\\r\\n?|[${String.fromCharCode(0x2028, 0x2029)}]`, "g");
+
 export function parseBlocks(markdown: string, hardBreaks = false): Block[] {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const lines = markdown.replace(LINE_END_RE, "\n").split("\n");
   const blocks: Block[] = [];
   let i = 0;
 
@@ -516,7 +527,7 @@ export function parseBlocks(markdown: string, hardBreaks = false): Block[] {
       continue;
     }
 
-    const listItemMatch = line.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+    const listItemMatch = line.match(/^(\s*)([-*+]|\d{1,9}\.)\s+(.*)$/);
 
     if (listItemMatch) {
       const ordered = /^\d+\.$/.test(listItemMatch[2]);
@@ -526,7 +537,7 @@ export function parseBlocks(markdown: string, hardBreaks = false): Block[] {
       const indents: number[] = [];
 
       while (i < lines.length) {
-        const itemMatch = lines[i].match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+        const itemMatch = lines[i].match(/^(\s*)([-*+]|\d{1,9}\.)\s+(.*)$/);
 
         if (!itemMatch) {
           // An indented code block under an item is a block of its
@@ -563,12 +574,13 @@ export function parseBlocks(markdown: string, hardBreaks = false): Block[] {
         i++;
       }
 
+      // Up to 9 digits, as in CommonMark: Word can't count higher
       const start = ordered ? Number.parseInt(listItemMatch[2], 10) : 1;
 
       blocks.push({
         type: "list",
         ordered,
-        ...(start > 1 ? { start } : {}),
+        ...(start !== 1 ? { start } : {}),
         items,
         ...(nesting.some((item) => item.level > 0) ? { nesting } : {}),
       });
@@ -584,13 +596,20 @@ export function parseBlocks(markdown: string, hardBreaks = false): Block[] {
       !/^#{1,6}\s+/.test(lines[i]) &&
       !/^\s*>\s?/.test(lines[i]) &&
       !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i]) &&
-      !/^(\s*)([-*+]|\d+\.)\s+/.test(lines[i]) &&
+      !/^(\s*)([-*+]|\d{1,9}\.)\s+/.test(lines[i]) &&
       !(
         lines[i].includes("|") &&
         i + 1 < lines.length &&
         isTableSeparatorLine(lines[i + 1])
       )
     ) {
+      paraLines.push(lines[i]);
+      i++;
+    }
+
+    // A line none of the rules above took is still text: taking
+    // nothing here would loop forever, until memory runs out.
+    if (paraLines.length === 0) {
       paraLines.push(lines[i]);
       i++;
     }
@@ -666,7 +685,7 @@ const TERMINAL_LINE_RES = [
   /^diff --git /,
   /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/,
 ];
-const LIST_ITEM_RE = /^\s*(?:[-*+]|\d+\.)\s/;
+const LIST_ITEM_RE = /^\s*(?:[-*+]|\d{1,9}\.)\s/;
 const CODE_KEYWORD_RE =
   /^(?:public|private|protected|internal|static|class|interface|namespace|using|import|export|function|def|func|fn|return|var|let|const|if|else|for|foreach|while|switch|case|try|catch|throw|await|async)\b/;
 

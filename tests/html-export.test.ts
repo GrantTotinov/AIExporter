@@ -101,6 +101,19 @@ describe("HTML export", () => {
       [...page.querySelectorAll("ol")].map((list) => list.getAttribute("start")),
     ).toEqual([null, "2"]);
   });
+
+  it("gives a list's wide numbers room", async () => {
+    const html = await buildHtmlDocument(
+      [{ id: "1", role: "assistant", order: 0, content: "2024. a\n2025. b" }],
+      [],
+      DEFAULT_SETTINGS,
+      { tabTitle: "x", tabUrl: undefined },
+    );
+    const list = new DOMParser().parseFromString(html, "text/html").querySelector("ol");
+
+    expect(list?.getAttribute("start")).toBe("2024");
+    expect(list?.getAttribute("style")).toBe("padding-inline-start:calc(5ch + 12px)");
+  });
 });
 
 describe("HTML export: table of contents", () => {

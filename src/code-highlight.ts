@@ -850,7 +850,7 @@ export function languageLabel(info: string | undefined): string | undefined {
     ?.trim()
     .split(/[\s{},]/)
     .find(Boolean)
-    ?.replace(/^language-/, "");
+    ?.replace(/^language-/, "") || undefined;
 }
 
 /*
