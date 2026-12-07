@@ -382,6 +382,12 @@ interface ClaudeArtifact {
   type: string;
   language: string;
   content: string;
+  /*
+   * Where in `content` each cited passage ends, with its pages: a
+   * Research report's md_citations (see withCitationNotes). Dropped
+   * by an edit, after which the places no longer match.
+   */
+  citations?: Record<string, unknown>[];
 }
 
 const ARTIFACT_COMMANDS = new Set(["create", "update", "rewrite"]);
@@ -443,6 +449,10 @@ function applyArtifactCommand(
     }
   } else {
     artifact.content = stringValue(input.content) ?? "";
+
+    if (Array.isArray(input.md_citations)) {
+      artifact.citations = input.md_citations.filter(isRecord);
+    }
   }
 
   artifacts.set(input.id, artifact);
@@ -761,10 +771,50 @@ function getContentParts(
     }
 
     const artifact = artifacts.get(part.id);
-    const text = artifact ? renderArtifact(artifact) : "";
+    const text = artifact
+      ? renderArtifact(withCitationNotes(artifact, sources, titles))
+      : "";
 
     return text ? [{ kind: "text", text }] : [];
   });
+}
+
+/*
+ * Research answers with a report: a Markdown artifact whose
+ * md_citations (from a real chat) each give where the cited
+ * passage ends (end_index, in the report) and its pages under
+ * `sources` ({title, url}). They become notes there, like a text
+ * block's citations, one per page.
+ */
+function withCitationNotes(
+  artifact: ClaudeArtifact,
+  sources: ReplySources,
+  titles: Map<string, string>,
+): ClaudeArtifact {
+  if (!artifact.citations?.length) {
+    return artifact;
+  }
+
+  const citations = artifact.citations.flatMap((citation) => {
+    const pages = Array.isArray(citation.sources)
+      ? citation.sources.filter(isRecord)
+      : [];
+
+    return (pages.length > 0 ? pages : [citation]).map((page) => ({
+      end_index: citation.end_index,
+      url: page.url,
+      title: page.title,
+    }));
+  });
+
+  return {
+    ...artifact,
+    content: textWithNotes(
+      { type: "text", text: artifact.content, citations },
+      sources,
+      titles,
+    ),
+  };
 }
 
 /*

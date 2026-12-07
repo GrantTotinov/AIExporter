@@ -377,6 +377,67 @@ describe("convertClaudeMessages", () => {
     ]);
   });
 
+  it("gives a Research report its sources, as notes where each cited passage ends", () => {
+    // From a real Research chat: the report is a Markdown artifact
+    // with md_citations; the research task itself isn't shown.
+    const report = "# Rome\n\nRome is old. It has many fountains.\n";
+    const answer = message("assistant", [
+      text("I'll research Rome."),
+      {
+        type: "tool_use",
+        name: "launch_extended_search_task",
+        input: { command: "Research Rome for the user." },
+      },
+      {
+        type: "tool_result",
+        name: "launch_extended_search_task",
+        content: [{ type: "text", text: '{"task_id":"wf-1"}' }],
+      },
+      text("Your report is ready."),
+      {
+        type: "tool_use",
+        name: "artifacts",
+        input: {
+          command: "create",
+          id: "compass_artifact_wf-1_text/markdown",
+          type: "text/markdown",
+          title: "Rome report",
+          content: report,
+          md_citations: [
+            {
+              start_index: 8,
+              end_index: report.indexOf(" It has"),
+              title: "rome",
+              url: "https://rome.example/",
+              sources: [{ title: "Rome, an old city", url: "https://rome.example/" }],
+            },
+            {
+              start_index: 22,
+              end_index: report.indexOf("\n", 22),
+              title: "fountains",
+              url: "https://fountains.example/",
+              sources: [
+                { title: "Fountains of Rome", url: "https://fountains.example/" },
+                { title: "Rome, an old city", url: "https://rome.example/" },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const [exported] = convertClaudeMessages([answer]);
+    const content = texts([exported])[0].join("\n\n");
+
+    expect(bracketNotes(content, exported.sources ?? [])).toBe(
+      "I'll research Rome.\n\nYour report is ready.\n\n**Artifact: Rome report**\n\n" +
+        "# Rome\n\nRome is old.[1] It has many fountains.[2][1]",
+    );
+    expect(exported.sources).toEqual([
+      { title: "Rome, an old city", url: "https://rome.example/" },
+      { title: "Fountains of Rome", url: "https://fountains.example/" },
+    ]);
+  });
+
   it("reads the API's citation shape too, a note at the end of each block", () => {
     const answer = message("assistant", [
       {

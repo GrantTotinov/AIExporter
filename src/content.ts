@@ -875,13 +875,22 @@ function getApiMessageTime(message: ApiMessage): number {
  * message holding the picture (multimodal_text with an
  * image_asset_pointer), filled in when the generation - which runs
  * on its own, after the turn - is done, and often no reply text at
- * all.
+ * all. A tool message can also show the pages of a PDF the person
+ * uploaded, as ChatGPT read it ("sediment://<hash>#file_<the PDF's
+ * id>#p_0.<hash>.jpg", from a real chat): not a picture ChatGPT made,
+ * and asking for that file id gets the PDF, not a picture.
  */
 function isImageToolMessage(message: ApiMessage): boolean {
   return (
     message.author?.role === "tool" &&
     !message.metadata?.is_visually_hidden_from_conversation &&
-    getApiMessageImageParts(message).length > 0
+    getApiMessageImageParts(message).some(
+      (part) =>
+        !(
+          typeof part.asset_pointer === "string" &&
+          /#file[_-][A-Za-z0-9_-]+#p_\d+\./i.test(part.asset_pointer)
+        ),
+    )
   );
 }
 

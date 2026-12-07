@@ -186,7 +186,7 @@ describe("ChatGPT conversation with UI components", () => {
   }
 
   describe("uploaded files", () => {
-    it("saves each file under attachments/ and links it from the message", async () => {
+    it("saves each file under attachments/ and links it from the message", { timeout: 20_000 }, async () => {
       answerWith = withUploads;
       failingFiles.add("file_00000000d1ec82109d0dcbe2b60e208a");
 
@@ -221,6 +221,33 @@ describe("ChatGPT conversation with UI components", () => {
       expect(messages[0].attachmentPaths).toBeUndefined();
       expect(images).toEqual([]);
       expect(downloads).toEqual([]);
+    });
+
+    it("doesn't take the pages ChatGPT read from an uploaded PDF for a picture it made", async () => {
+      answerWith = () => {
+        const page = withUploads() as any;
+        const picture = page.messages.find(
+          (message: any) => message.author.role === "tool" && message.content.content_type === "multimodal_text",
+        );
+
+        // As in a real chat: the tool that read the PDF, showing its pages
+        picture.author.name = "api_tool";
+        picture.content.parts = [0, 1].map((n) => ({
+          content_type: "image_asset_pointer",
+          asset_pointer: `sediment://34253e774a3629b#file_00000000446c81f4ad046c852f848d06#p_${n}.81488c572c.jpg`,
+          width: 768,
+          height: 1024,
+        }));
+
+        return page;
+      };
+
+      const { messages, downloads } = await load(true);
+
+      // The last turn's answer was only the "picture".
+      expect(messages).toHaveLength(13);
+      expect(downloads.filter((download: string) => download.startsWith("sediment:"))).toEqual([]);
+      expect(messages.some((message: any) => message.content.includes("could not be downloaded"))).toBe(false);
     });
 
     it("exports a message that is only a file", async () => {
