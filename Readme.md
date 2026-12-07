@@ -5,7 +5,7 @@ A free browser extension for Chrome, Edge and Firefox that exports your ChatGPT,
 ## Free, source-available, and local
 
 - **Free.** No account, no subscription, no paid tier, no ads.
-- **Local.** Conversations are read and turned into files right in your browser. There's no AI Exporter server and no analytics or tracking: the extension only talks to the chat service you're exporting from, to GitHub or Notion if you use those features, and to the browser's add-on store to check for updates. See the [privacy policy](./docs/privacy-policy.md).
+- **Local.** Conversations are read and turned into files right in your browser. There's no AI Exporter server and no analytics or tracking: the extension only talks to the chat service you're exporting from, to GitHub, Notion or Drime Cloud if you use those features, and to the browser's add-on store to check for updates. See the [privacy policy](./docs/privacy-policy.md).
 - **Source-available.** The complete source code is here on GitHub, so you can read exactly what the extension does, build it yourself, or send a fix. It's free for personal and other noncommercial use (see [License](#license)).
 
 ## Why this exists
