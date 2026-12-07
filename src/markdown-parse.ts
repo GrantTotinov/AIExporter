@@ -268,18 +268,65 @@ export interface InlineRun {
    */
   sup?: boolean;
   muted?: boolean;
+  /*
+   * A "[4]" the reply wrote as plain text: a citation, when the same
+   * reply lists a "[4] Title https://..." line (see citationTargets).
+   * Its text is still "[4]", so a renderer that ignores it is right.
+   */
+  cite?: number;
+  /*
+   * Set by the renderer: a link to a spot inside the document (a
+   * citation's entry), and the name of the spot a run starts.
+   */
+  anchor?: string;
+  bookmark?: string;
 }
 
 export type InlineStyle = Omit<InlineRun, "text">;
+
+/* Links a reader may follow from an exported file: no javascript: or data: */
+export const SAFE_LINK_RE = /^(?:https?:|mailto:)/i;
 
 const INLINE_TOKEN_RE = new RegExp(
   `${MATH_OPEN}([0-9]+)${MATH_CLOSE}|` +
     `${NOTE_OPEN}([0-9,]{0,200})${NOTE_CLOSE}|` +
     /!\[[^\]]*\]\((?:[^()\s]|\([^()\s]*\))*\)|\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*\*(?=\S)((?:\\.|[^*\\])+?)(?<=\S)\*\*\*|\*\*(?=\S)((?:\\.|[^*\\])+?)(?<=\S)\*\*|`([^`]+)`|\*(?=\S)((?:\\.|[^*\\])+?)(?<=\S)\*/.source +
     // An escaped character ("5 \* 3") is itself, never a marker
-    /|\\([\\`*_{}[\]()#+.!&>~|-])/.source,
+    /|\\([\\`*_{}[\]()#+.!&>~|-])/.source +
+    // A bare web address or email address, made a link like the
+    // chat page does; "[4]" (not "arr[4]", not "[4](url)")
+    /|(?<!\w)(https?:\/\/[^\s<>"'`[\]　-〿＀-￯]+)/.source +
+    /|(?<![\w.%+-])([A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,})(?![\w@-])/.source +
+    /|(?<!\w)\[([1-9][0-9]{0,2})\](?!\()/.source,
   "g",
 );
+
+/*
+ * The punctuation a sentence puts after an address isn't part of
+ * it: "see https://a.com/x." - nor is a closing parenthesis the
+ * address didn't open ("(https://a.com/x)").
+ */
+function trimUrl(url: string): string {
+  let end = url.length;
+
+  while (end > 0) {
+    const char = url[end - 1];
+
+    if (/[.,;:!?'"*_~\\]/.test(char)) {
+      end--;
+    } else if (
+      char === ")" &&
+      (url.slice(0, end).match(/\(/g) ?? []).length <
+        (url.slice(0, end).match(/\)/g) ?? []).length
+    ) {
+      end--;
+    } else {
+      break;
+    }
+  }
+
+  return url.slice(0, end);
+}
 
 export function parseInline(raw: string, style: InlineStyle = {}): InlineRun[] {
   const runs: InlineRun[] = [];
@@ -311,6 +358,9 @@ export function parseInline(raw: string, style: InlineStyle = {}): InlineRun[] {
       codeText,
       italicText,
       escapedChar,
+      bareUrl,
+      email,
+      citeNumber,
     ] = match;
 
     if (mathIndex !== undefined) {
@@ -340,6 +390,28 @@ export function parseInline(raw: string, style: InlineStyle = {}): InlineRun[] {
       runs.push(...parseInline(italicText, { ...style, italic: true }));
     } else if (escapedChar !== undefined) {
       runs.push({ ...style, text: escapedChar });
+    } else if (bareUrl !== undefined) {
+      const url = trimUrl(bareUrl);
+
+      // Inside a link's own label, the label's link stands.
+      if (style.link || url === "") {
+        pushText(bareUrl);
+      } else {
+        const address = normalizeText(url);
+
+        runs.push({ ...style, text: address, link: address });
+        // What was trimmed off goes on as the text after it.
+        lastIndex = index + url.length;
+        continue;
+      }
+    } else if (email !== undefined) {
+      if (style.link) {
+        pushText(email);
+      } else {
+        runs.push({ ...style, text: email, link: `mailto:${email}` });
+      }
+    } else if (citeNumber !== undefined) {
+      runs.push({ ...style, text: match[0], cite: Number(citeNumber) });
     }
 
     lastIndex = index + match[0].length;

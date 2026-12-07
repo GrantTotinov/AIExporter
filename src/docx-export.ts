@@ -27,6 +27,7 @@ import { CHAT_SITE_NAMES, getChatSite } from "./chat-sites.ts";
 import { highlightCode, languageLabel, type TokenKind } from "./code-highlight.ts";
 import {
   parseInline,
+  SAFE_LINK_RE,
   tableHasHeader,
   type Block,
   type InlineRun,
@@ -56,8 +57,6 @@ import {
 
 export const DOCX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-const SAFE_LINK_RE = /^(?:https?:|mailto:)/i;
 
 /* A4, with 2 cm margins - in twentieths of a point ("twips") */
 const PAGE_WIDTH = 11906;

@@ -19,6 +19,7 @@ import { stripMarkdown } from "./markdown-strip.ts";
 import { highlightCode, languageLabel } from "./code-highlight.ts";
 import {
   parseInline,
+  SAFE_LINK_RE,
   tableHasHeader,
   type Block,
   type InlineRun,
@@ -47,9 +48,6 @@ import {
 } from "./source-notes.ts";
 import { isoTime, messageTime } from "./message-details.ts";
 import { isRtlParagraph } from "./bidi.ts";
-
-/* Links that may be followed from the page: no javascript: or data: */
-const SAFE_LINK_RE = /^(?:https?:|mailto:)/i;
 
 const STYLES = `
 :root {

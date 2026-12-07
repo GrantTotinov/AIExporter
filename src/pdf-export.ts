@@ -41,6 +41,7 @@ import {
   parseBlocks,
   parseInline,
   preprocessRawContent,
+  SAFE_LINK_RE,
   tableHasHeader,
   type Block,
   type InlineRun,
@@ -1738,7 +1739,11 @@ export async function buildPdfBlob(
 
       forEachSpan(
         line,
-        (word) => word.run.link,
+        // No javascript: or data: link, from a reply or anywhere else
+        (word) =>
+          word.run.link && SAFE_LINK_RE.test(word.run.link)
+            ? word.run.link
+            : undefined,
         (first, last, url) => {
           const width = spanWidth(first, last);
 
