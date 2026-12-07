@@ -518,5 +518,8 @@
   "bulk.result.back": "दूसरी चैट सेव करें",
   "bulk.notSavedFile": "सेव-नहीं-हुई",
   "bulk.notSavedHeader": "ये चैट इस ZIP फ़ाइल में नहीं हैं:",
-  "bulk.notStarted": "शुरू नहीं हुई (एक्सपोर्ट रोक दिया गया था)"
+  "bulk.notStarted": "शुरू नहीं हुई (एक्सपोर्ट रोक दिया गया था)",
+  "whatsNew.title": "AI Exporter {{version}} में नया क्या है",
+  "whatsNew.showAfterUpdates": "हर अपडेट के बाद नया क्या है दिखाएँ",
+  "whatsNew.close": "बंद करें"
 }

@@ -7,3 +7,7 @@ Rules:
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+
+## Releases
+
+- Every version bump adds that version's notes to `src/release-notes.ts`, in all 13 languages. They show once in the What's new window after the update. `tests/release-notes.test.ts` fails until they are there.

@@ -518,5 +518,8 @@
   "bulk.result.back": "ほかのチャットを保存",
   "bulk.notSavedFile": "未保存",
   "bulk.notSavedHeader": "次のチャットはこの ZIP ファイルに含まれていません：",
-  "bulk.notStarted": "未開始（エクスポートが停止されました）"
+  "bulk.notStarted": "未開始（エクスポートが停止されました）",
+  "whatsNew.title": "AI Exporter {{version}} の新機能",
+  "whatsNew.showAfterUpdates": "更新のたびに新機能を表示する",
+  "whatsNew.close": "閉じる"
 }

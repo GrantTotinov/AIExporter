@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Exporter - What's new</title>
+    <link rel="icon" href="icons/icon48.png" />
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f8fa;
+        --card: #ffffff;
+        --card-border: #d8dee4;
+        --text: #1b1f24;
+        --text-muted: #57606a;
+        --accent: #10a37f;
+        --accent-soft: rgba(16, 163, 127, 0.1);
+        --primary: #0d8466;
+        --primary-hover: #0b7359;
+      }
+
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #0d1117;
+        --card: #161b22;
+        --card-border: #30363d;
+        --text: #f0f6fc;
+        --text-muted: #9198a1;
+        --accent-soft: rgba(16, 163, 127, 0.16);
+        --primary-hover: #0f9675;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme]) {
+          color-scheme: dark;
+          --bg: #0d1117;
+          --card: #161b22;
+          --card-border: #30363d;
+          --text: #f0f6fc;
+          --text-muted: #9198a1;
+          --accent-soft: rgba(16, 163, 127, 0.16);
+          --primary-hover: #0f9675;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+
+      main {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 20px 20px 0;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        line-height: 1.3;
+      }
+
+      #notes {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 8px;
+      }
+
+      #notes li {
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        border-left: 3px solid var(--accent);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+
+      #notes strong {
+        display: block;
+        margin-bottom: 2px;
+      }
+
+      #notes span {
+        color: var(--text-muted);
+      }
+
+      /* Stays in view when the notes are longer than the window */
+      footer {
+        position: sticky;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 8px;
+        padding: 12px 0 16px;
+        background: var(--bg);
+        border-top: 1px solid var(--card-border);
+      }
+
+      label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-muted);
+        cursor: pointer;
+      }
+
+      input {
+        accent-color: var(--accent);
+        width: 16px;
+        height: 16px;
+        margin: 0;
+      }
+
+      button {
+        border: 0;
+        border-radius: 6px;
+        padding: 8px 18px;
+        background: var(--primary);
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: var(--primary-hover);
+      }
+
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon48.png" alt="" width="36" height="36" />
+        <h1 id="title"></h1>
+      </header>
+      <ul id="notes"></ul>
+      <footer>
+        <label>
+          <input type="checkbox" id="show-after-updates" checked />
+          <span data-i18n="whatsNew.showAfterUpdates">Show what's new after each update</span>
+        </label>
+        <button type="button" id="close" data-i18n="whatsNew.close">Close</button>
+      </footer>
+    </main>
+    <script type="module" src="/whats-new.js"></script>
+  </body>
+</html>

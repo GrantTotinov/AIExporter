@@ -64,6 +64,7 @@ import {
   type BackupFormat,
   type BackupStatus,
 } from "./auto-backup.ts";
+import { RELEASE_NOTES, WHATS_NEW_OFF_KEY } from "./release-notes.ts";
 import {
   UPDATE_CHECK_INTERVAL_MS,
   UPDATE_NOTICE_KEY,
@@ -1414,7 +1415,32 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
     .catch((error) => {
       devError("AI Exporter: could not record the update", error);
     });
+
+  void openWhatsNew(runningVersion).catch((error) => {
+    devError("AI Exporter: could not show what's new", error);
+  });
 });
+
+/*
+ * After an update, a small window with the version's release notes
+ * (release-notes.ts), unless the person turned it off there. A tab
+ * where there are no windows (Firefox for Android).
+ */
+async function openWhatsNew(version: string): Promise<void> {
+  const stored = await chrome.storage.local.get(WHATS_NEW_OFF_KEY);
+
+  if (!RELEASE_NOTES[version] || stored[WHATS_NEW_OFF_KEY] === true) {
+    return;
+  }
+
+  const url = chrome.runtime.getURL("whats-new.html");
+
+  if (chrome.windows?.create) {
+    await chrome.windows.create({ url, type: "popup", width: 600, height: 640 });
+  } else {
+    await chrome.tabs.create({ url });
+  }
+}
 
 /*
  * Every start of the background - in Chrome, every time the

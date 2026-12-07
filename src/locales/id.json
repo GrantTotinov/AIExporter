@@ -518,5 +518,8 @@
   "bulk.result.back": "Simpan obrolan lain",
   "bulk.notSavedFile": "tidak-tersimpan",
   "bulk.notSavedHeader": "Obrolan ini tidak ada dalam file ZIP ini:",
-  "bulk.notStarted": "Belum dimulai (ekspor dihentikan)"
+  "bulk.notStarted": "Belum dimulai (ekspor dihentikan)",
+  "whatsNew.title": "Yang baru di AI Exporter {{version}}",
+  "whatsNew.showAfterUpdates": "Tampilkan yang baru setelah setiap pembaruan",
+  "whatsNew.close": "Tutup"
 }

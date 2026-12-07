@@ -518,5 +518,8 @@
   "bulk.result.back": "다른 채팅 저장",
   "bulk.notSavedFile": "저장-안-됨",
   "bulk.notSavedHeader": "다음 채팅은 이 ZIP 파일에 없습니다:",
-  "bulk.notStarted": "시작 안 됨(내보내기가 중지됨)"
+  "bulk.notStarted": "시작 안 됨(내보내기가 중지됨)",
+  "whatsNew.title": "AI Exporter {{version}}의 새로운 기능",
+  "whatsNew.showAfterUpdates": "업데이트할 때마다 새로운 기능 보기",
+  "whatsNew.close": "닫기"
 }

@@ -518,5 +518,8 @@
   "bulk.result.back": "Andere Chats speichern",
   "bulk.notSavedFile": "nicht-gespeichert",
   "bulk.notSavedHeader": "Diese Chats sind nicht in dieser ZIP-Datei:",
-  "bulk.notStarted": "nicht begonnen (der Export wurde gestoppt)"
+  "bulk.notStarted": "nicht begonnen (der Export wurde gestoppt)",
+  "whatsNew.title": "Neu in AI Exporter {{version}}",
+  "whatsNew.showAfterUpdates": "Nach jedem Update zeigen, was neu ist",
+  "whatsNew.close": "Schließen"
 }

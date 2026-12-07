@@ -518,5 +518,8 @@
   "bulk.result.back": "Salvar outras conversas",
   "bulk.notSavedFile": "nao-salvas",
   "bulk.notSavedHeader": "Estas conversas não estão neste arquivo ZIP:",
-  "bulk.notStarted": "Não iniciada (a exportação foi interrompida)"
+  "bulk.notStarted": "Não iniciada (a exportação foi interrompida)",
+  "whatsNew.title": "Novidades do AI Exporter {{version}}",
+  "whatsNew.showAfterUpdates": "Mostrar as novidades após cada atualização",
+  "whatsNew.close": "Fechar"
 }

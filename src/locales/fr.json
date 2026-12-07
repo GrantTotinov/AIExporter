@@ -518,5 +518,8 @@
   "bulk.result.back": "Enregistrer d'autres conversations",
   "bulk.notSavedFile": "non-enregistrees",
   "bulk.notSavedHeader": "Ces conversations ne sont pas dans ce fichier ZIP :",
-  "bulk.notStarted": "non commencée (l'export a été arrêté)"
+  "bulk.notStarted": "non commencée (l'export a été arrêté)",
+  "whatsNew.title": "Nouveautés d'AI Exporter {{version}}",
+  "whatsNew.showAfterUpdates": "Afficher les nouveautés après chaque mise à jour",
+  "whatsNew.close": "Fermer"
 }

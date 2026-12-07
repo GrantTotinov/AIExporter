@@ -518,5 +518,8 @@
   "bulk.result.back": "Başka sohbetler kaydet",
   "bulk.notSavedFile": "kaydedilmedi",
   "bulk.notSavedHeader": "Bu sohbetler bu ZIP dosyasında yok:",
-  "bulk.notStarted": "Başlamadı (dışa aktarma durduruldu)"
+  "bulk.notStarted": "Başlamadı (dışa aktarma durduruldu)",
+  "whatsNew.title": "AI Exporter {{version}} sürümündeki yenilikler",
+  "whatsNew.showAfterUpdates": "Her güncellemeden sonra yenilikleri göster",
+  "whatsNew.close": "Kapat"
 }

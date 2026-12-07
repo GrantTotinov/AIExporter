@@ -72,6 +72,7 @@ const onStorageChangedListeners: Array<
 > = [];
 
 let runningVersion = "2.3.0";
+const windowsCreate = vi.fn(async () => ({}));
 
 /*
  * chrome.storage.local, kept in memory: the update flow reads
@@ -159,6 +160,7 @@ vi.stubGlobal("chrome", {
     getContexts: runtimeGetContexts,
     getPlatformInfo: vi.fn(async () => ({ os: "win" })),
     getManifest: () => ({ version: runningVersion }),
+    getURL: (path: string) => `chrome-extension://${runtimeId}/${path}`,
     reload: runtimeReload,
     requestUpdateCheck: runtimeRequestUpdateCheck,
   },
@@ -174,6 +176,9 @@ vi.stubGlobal("chrome", {
   },
   offscreen: {
     createDocument: offscreenCreateDocument,
+  },
+  windows: {
+    create: windowsCreate,
   },
   downloads: {
     download: downloadsDownload,
@@ -1504,6 +1509,42 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(localStorageItems.updateNotice).toBeUndefined();
+      expect(windowsCreate).not.toHaveBeenCalled();
+    });
+
+    it("opens What's new for a version with release notes", async () => {
+      runningVersion = "3.2.0";
+
+      emitInstalled({ reason: "update", previousVersion: "3.1.2" });
+
+      await vi.waitFor(() =>
+        expect(windowsCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            url: `chrome-extension://${runtimeId}/whats-new.html`,
+            type: "popup",
+          }),
+        ),
+      );
+    });
+
+    it("opens no What's new once it's turned off, or for a version without notes", async () => {
+      emitInstalled({ reason: "update", previousVersion: "2.2.0" });
+      await vi.waitFor(() =>
+        expect(localStorageItems.updateNotice).toBe("2.3.0"),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(windowsCreate).not.toHaveBeenCalled();
+
+      runningVersion = "3.2.0";
+      localStorageItems.whatsNewOff = true;
+      emitInstalled({ reason: "update", previousVersion: "3.1.2" });
+
+      await vi.waitFor(() =>
+        expect(localStorageItems.updateNotice).toBe("3.2.0"),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(windowsCreate).not.toHaveBeenCalled();
     });
   });
 

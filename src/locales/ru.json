@@ -518,5 +518,8 @@
   "bulk.result.back": "Сохранить другие чаты",
   "bulk.notSavedFile": "не-сохранены",
   "bulk.notSavedHeader": "Этих чатов нет в ZIP-файле:",
-  "bulk.notStarted": "не начат (экспорт остановлен)"
+  "bulk.notStarted": "не начат (экспорт остановлен)",
+  "whatsNew.title": "Что нового в AI Exporter {{version}}",
+  "whatsNew.showAfterUpdates": "Показывать, что нового, после каждого обновления",
+  "whatsNew.close": "Закрыть"
 }

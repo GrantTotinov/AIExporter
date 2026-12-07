@@ -518,5 +518,8 @@
   "bulk.result.back": "保存其他对话",
   "bulk.notSavedFile": "未保存",
   "bulk.notSavedHeader": "以下对话不在此 ZIP 文件中：",
-  "bulk.notStarted": "未开始（导出已停止）"
+  "bulk.notStarted": "未开始（导出已停止）",
+  "whatsNew.title": "AI Exporter {{version}} 的新功能",
+  "whatsNew.showAfterUpdates": "每次更新后显示新功能",
+  "whatsNew.close": "关闭"
 }
