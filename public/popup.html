@@ -554,6 +554,54 @@
         cursor: progress;
       }
 
+      .collection-list {
+        display: grid;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .collection-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 10px;
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        background: var(--card);
+      }
+
+      .collection-item-text {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .collection-item-title {
+        overflow: hidden;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .collection-item-meta,
+      .collection-empty {
+        color: var(--text-muted);
+        font-size: 12.5px;
+      }
+
+      .collection-item .chip {
+        padding: 0 7px;
+      }
+
+      .collection-item .icon--down {
+        transform: rotate(180deg);
+      }
+
+      .collection-item .icon--remove {
+        transform: rotate(45deg);
+      }
+
       .link-row {
         display: inline-flex;
         align-items: center;
@@ -2062,6 +2110,11 @@
           <span data-i18n="popup.openArchive">Open a ChatGPT or Claude data export</span>
         </button>
 
+        <button type="button" class="link-row" id="open-collection">
+          <svg class="icon" aria-hidden="true"><use href="#i-file-text" /></svg>
+          <span id="open-collection-label" data-i18n="popup.collection.title">Collection</span>
+        </button>
+
         <div class="more-panel" id="continue-panel" hidden>
           <p class="more-panel-title" data-i18n="popup.continue.title">
             Continue this chat in
@@ -2334,6 +2387,98 @@
         >
           <svg class="icon" aria-hidden="true"><use href="#i-notion" /></svg>
           <span data-i18n="popup.selector.notion">Save to Notion instead</span>
+        </button>
+        <button
+          type="button"
+          class="button button--quiet button--block"
+          id="selector-collection-button"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+          <span data-i18n="popup.collection.add">Add to collection</span>
+        </button>
+      </footer>
+    </section>
+
+    <!-- ============ COLLECTION (chats from several AIs) ============ -->
+    <section
+      class="screen"
+      id="collection-view"
+      aria-labelledby="collection-title"
+      hidden
+    >
+      <header class="screen-header">
+        <button
+          type="button"
+          class="back-button"
+          id="collection-back"
+          aria-label="Back"
+          data-i18n-aria-label="popup.back"
+          data-i18n-title="popup.back"
+        >
+          <svg class="icon" aria-hidden="true">
+            <use href="#i-arrow-left" />
+          </svg>
+        </button>
+        <div class="screen-heading">
+          <h2
+            class="screen-title"
+            id="collection-title"
+            tabindex="-1"
+            data-i18n="popup.collection.title"
+          >
+            Collection
+          </h2>
+          <p class="screen-subtitle" data-i18n="popup.collection.subtitle">
+            Chats from any AI, saved together as one file.
+          </p>
+        </div>
+      </header>
+
+      <div class="screen-body">
+        <p class="collection-empty" id="collection-empty" data-i18n="popup.collection.empty">
+          Nothing here yet. Pick messages under Save as a file, then choose
+          Add to collection.
+        </p>
+        <ol class="collection-list" id="collection-list"></ol>
+      </div>
+
+      <footer class="screen-footer">
+        <div class="formats" role="radiogroup" aria-label="Format">
+          <label class="format">
+            <input type="radio" name="collection-format" value="pdf" checked />
+            <span class="format-face">
+              <svg class="icon" aria-hidden="true"><use href="#i-file-text" /></svg>
+              PDF</span>
+          </label>
+          <label class="format">
+            <input type="radio" name="collection-format" value="docx" />
+            <span class="format-face">
+              <svg class="icon" aria-hidden="true"><use href="#i-file-word" /></svg>
+              Word</span>
+          </label>
+          <label class="format">
+            <input type="radio" name="collection-format" value="md" />
+            <span class="format-face">
+              <svg class="icon" aria-hidden="true"><use href="#i-hash" /></svg>
+              Markdown</span>
+          </label>
+        </div>
+        <button
+          type="button"
+          class="button button--primary button--large button--block"
+          id="collection-export"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+          <span class="spinner" aria-hidden="true"></span>
+          <span data-i18n="popup.collection.export">Save the collection</span>
+        </button>
+        <button
+          type="button"
+          class="button button--quiet button--block"
+          id="collection-clear"
+          data-i18n="popup.collection.clear"
+        >
+          Clear the collection
         </button>
       </footer>
     </section>

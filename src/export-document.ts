@@ -28,6 +28,8 @@ import { messageDetails } from "./message-details.ts";
 
 export interface PreparedMessage {
   role: Message["role"];
+  /* In a collection, the chat it's from (see Message.chat) */
+  chat?: Message["chat"];
   /* The name over it: "User", or the AI's ("ChatGPT") */
   label: string;
   blocks: Block[];
@@ -79,7 +81,6 @@ export function prepareConversation(
   tabTitle: string | undefined,
   tabUrl: string | undefined,
 ): PreparedConversation {
-  const site = getChatSite(tabUrl);
   const formulas: MathSpan[] = [];
   const imagesByPath = new Map(images.map((image) => [image.path, image]));
 
@@ -88,6 +89,9 @@ export function prepareConversation(
     formulas,
     messages: messages.map((message) => {
       const isUser = message.role === "user";
+      // A collection's messages each come from their own chat's site
+      const pageUrl = message.chat?.url ?? tabUrl;
+      const site = getChatSite(pageUrl);
       const sources = message.sources ?? [];
       const content = preprocessRawContent(
         normalizeNotes(
@@ -108,8 +112,12 @@ export function prepareConversation(
 
       return {
         role: message.role,
-        label: roleLabel(message.role, tabUrl),
-        blocks: parseBlocks(isUser ? fenceUserContent(content) : content, isUser),
+        ...(message.chat ? { chat: message.chat } : {}),
+        label: roleLabel(message.role, pageUrl),
+        blocks: parseBlocks(
+          isUser ? fenceUserContent(content) : content,
+          isUser,
+        ),
         images: (message.imagePaths ?? [])
           .map((path) => imagesByPath.get(path))
           .filter((image): image is ExportImageFile => Boolean(image)),

@@ -49,6 +49,9 @@ import {
 } from "./export-document.ts";
 import {
   applyContentSettings,
+  chatLabel,
+  collectionChats,
+  type CollectionChat,
   type ExportImageFile,
   type Message,
 } from "./export-builders.ts";
@@ -1018,8 +1021,66 @@ export async function buildDocxBlob(
     );
   }
 
+  /*
+   * A collection lists its chats first, each a link to where it
+   * starts. Each chat then opens on a page of its own with its
+   * number and name - an entry in Word's navigation pane - the day
+   * it was added and its address.
+   */
+  const chats = collectionChats(conversation.messages);
+  const chatBookmark = (chat: CollectionChat): string =>
+    `chat_${chats.indexOf(chat) + 1}`;
+
+  if (chats.length > 0) {
+    const numId = writer.orderedList();
+
+    body.push(paragraph(textRun("Contents"), { style: "ThinkingLabel" }));
+
+    for (const chat of chats) {
+      body.push(
+        paragraph(
+          `<w:hyperlink w:anchor="${chatBookmark(chat)}" w:history="1">` +
+            '<w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr>' +
+            `<w:t xml:space="preserve">${xmlText(chatLabel(chat))}</w:t></w:r></w:hyperlink>`,
+          {
+            style: "SourceItem",
+            extra: `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr>`,
+          },
+        ),
+      );
+    }
+  }
+
   for (const [index, message] of conversation.messages.entries()) {
-    if (index > 0 && settings.messageSeparator === "rule") {
+    const chat =
+      message.chat && message.chat !== conversation.messages[index - 1]?.chat
+        ? message.chat
+        : undefined;
+
+    if (chat) {
+      const name = `${chats.indexOf(chat) + 1}. ${chatLabel(chat)}`;
+
+      body.push(
+        paragraph(bookmarked(chatBookmark(chat), textRun(name)), {
+          style: "Title",
+          extra: "<w:pageBreakBefore/>",
+          rtl: isRtlParagraph(name),
+          spacing: '<w:outlineLvl w:val="0"/>',
+        }),
+        paragraph(
+          textRun(`Added ${new Date(chat.addedAt).toLocaleDateString()}`),
+          { style: "Subtitle" },
+        ),
+      );
+
+      if (chat.url && SAFE_LINK_RE.test(chat.url)) {
+        body.push(
+          paragraph(runsXml([{ text: chat.url, link: chat.url }]), {
+            style: "Subtitle",
+          }),
+        );
+      }
+    } else if (index > 0 && settings.messageSeparator === "rule") {
       body.push(paragraph("", { style: "Rule" }));
     }
 

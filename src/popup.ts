@@ -17,12 +17,22 @@ import {
   buildContentForFormat,
   buildFilename,
   buildMarkdownFromMessages,
+  chatLabel,
   createExportZipBlob,
   type ExportFormat,
   type ExportImageFile,
   type Message,
 } from "./export-builders.ts";
 import { buildHandoffPrompt } from "./handoff.ts";
+import {
+  addToCollection,
+  clearCollection,
+  collectionDocument,
+  listCollection,
+  moveInCollection,
+  removeFromCollection,
+  type CollectionItem,
+} from "./collection.ts";
 import { convertChatGptReplies } from "./chatgpt-components.ts";
 import { buildCitations, type Citations } from "./citation.ts";
 import {
@@ -329,6 +339,31 @@ const githubConfirmExportButton = document.getElementById(
   "github-confirm-export",
 ) as HTMLButtonElement;
 
+const selectorCollectionButton = document.getElementById(
+  "selector-collection-button",
+) as HTMLButtonElement;
+
+/* "Collection" screen */
+const collectionView = document.getElementById(
+  "collection-view",
+) as HTMLElement;
+const collectionTitle = document.getElementById(
+  "collection-title",
+) as HTMLHeadingElement;
+const collectionList = document.getElementById(
+  "collection-list",
+) as HTMLOListElement;
+const collectionEmpty = document.getElementById(
+  "collection-empty",
+) as HTMLElement;
+const collectionExportButton = document.getElementById(
+  "collection-export",
+) as HTMLButtonElement;
+const collectionClearButton = document.getElementById(
+  "collection-clear",
+) as HTMLButtonElement;
+const openCollectionLabel = document.getElementById("open-collection-label");
+
 /* "Save to Notion" screen */
 const notionView = document.getElementById("notion-view") as HTMLElement;
 const notionPanelCancelButton = document.getElementById(
@@ -442,13 +477,14 @@ let notionStateSecondaryHandler: (() => void) | null = null;
  * height (body.is-full), so a long message list scrolls inside
  * them while their buttons stay in view.
  */
-type ScreenName = "main" | "export" | "github" | "notion";
+type ScreenName = "main" | "export" | "github" | "notion" | "collection";
 
 const screens: Record<ScreenName, HTMLElement> = {
   main: mainView,
   export: exportView,
   github: githubView,
   notion: notionView,
+  collection: collectionView,
 };
 
 let currentScreen: ScreenName = "main";
@@ -469,7 +505,9 @@ function showScreen(name: ScreenName): void {
         ? githubTitle
         : name === "notion"
           ? notionTitle
-          : exportButton;
+          : name === "collection"
+            ? collectionTitle
+            : exportButton;
 
   focusTarget.focus({ preventScroll: true });
 }
@@ -584,6 +622,7 @@ function updateButtons(): void {
   selectorExportButton.disabled = busy || selectedCount === 0;
   selectorGithubButton.disabled = busy || selectedCount === 0;
   selectorNotionButton.disabled = busy || selectedCount === 0;
+  selectorCollectionButton.disabled = busy || selectedCount === 0;
   githubPanelSaveButton.disabled = busy || githubRepoSelect.value === "";
   notionPanelSaveButton.disabled = busy || notionPageSelect.value === "";
   selectorCancelButton.disabled = busy;
@@ -1626,22 +1665,12 @@ selectorExportButton.addEventListener("click", async () => {
      * issue, so the file bytes are handed over as base64 and
      * downloaded from there instead.
      */
-    const downloadResponse = await chrome.runtime.sendMessage({
-      type: "DOWNLOAD_START",
-      filename: downloadFilename,
-      mimeType: blob.type || "application/octet-stream",
-      content: await encodeBlobBase64(blob),
-      saveAs: settings.askWhereToSave,
-      tabId: currentTabId,
-    });
-
-    if (!downloadResponse?.success) {
-      throw new Error(
-        downloadResponse?.error ?? t("popup.toast.downloadFailed"),
-      );
-    }
-
-    devLog("AI Exporter: download started", downloadResponse.data.downloadId);
+    await startDownload(
+      blob,
+      downloadFilename,
+      settings.askWhereToSave,
+      currentTabId,
+    );
 
     showToast(t("popup.toast.downloadStarted"));
   } catch (error) {
@@ -1652,6 +1681,263 @@ selectorExportButton.addEventListener("click", async () => {
     updateFormatHint();
     setBusy(false);
   }
+});
+
+/* Hands the file to background.ts to download (see the note above) */
+async function startDownload(
+  blob: Blob,
+  filename: string,
+  saveAs: boolean,
+  tabId: number | undefined,
+): Promise<void> {
+  const downloadResponse = await chrome.runtime.sendMessage({
+    type: "DOWNLOAD_START",
+    filename,
+    mimeType: blob.type || "application/octet-stream",
+    content: await encodeBlobBase64(blob),
+    saveAs,
+    tabId,
+  });
+
+  if (!downloadResponse?.success) {
+    throw new Error(downloadResponse?.error ?? t("popup.toast.downloadFailed"));
+  }
+
+  devLog("AI Exporter: download started", downloadResponse.data.downloadId);
+}
+
+/*
+ * ---------------------------------------------------------
+ * COLLECTION
+ * ---------------------------------------------------------
+ *
+ * The messages picked under "Save as a file" can go into the
+ * collection instead, from any chat on any site, to be saved
+ * later as one PDF, Word or Markdown file (see collection.ts).
+ */
+const COLLECTION_FILE_TITLE = "AI chats collection";
+
+async function updateCollectionLabel(count?: number): Promise<void> {
+  if (!openCollectionLabel) {
+    return;
+  }
+
+  const total = count ?? (await listCollection().catch(() => [])).length;
+
+  openCollectionLabel.textContent =
+    total > 0
+      ? t("popup.collection.open", { count: total })
+      : t("popup.collection.title");
+}
+
+function collectionRow(
+  item: CollectionItem,
+  index: number,
+  total: number,
+): HTMLLIElement {
+  const row = document.createElement("li");
+  const text = document.createElement("div");
+  const title = document.createElement("div");
+  const meta = document.createElement("div");
+
+  row.className = "collection-item";
+  text.className = "collection-item-text";
+  title.className = "collection-item-title";
+  title.dir = "auto";
+  title.textContent = chatLabel(item);
+  meta.className = "collection-item-meta";
+  meta.textContent = t("popup.collection.meta", {
+    count: item.messages.length,
+    date: new Date(item.addedAt).toLocaleDateString(),
+  });
+  text.append(title, meta);
+  row.append(text);
+
+  const button = (
+    label: string,
+    icon: string,
+    disabled: boolean,
+    run: () => Promise<void>,
+    iconClass = "",
+  ): void => {
+    const element = document.createElement("button");
+
+    element.type = "button";
+    element.className = "chip";
+    element.disabled = disabled;
+    element.setAttribute("aria-label", label);
+    element.title = label;
+    element.innerHTML = `<svg class="icon ${iconClass}" aria-hidden="true"><use href="#${icon}" /></svg>`;
+    element.addEventListener("click", () => {
+      void run()
+        .then(renderCollection)
+        .catch((error: unknown) =>
+          showErrorToast(error, "popup.toast.downloadFailed"),
+        );
+    });
+    row.append(element);
+  };
+
+  button(t("popup.collection.moveUp"), "i-arrow-up", index === 0, () =>
+    moveInCollection(item.id, -1),
+  );
+  button(
+    t("popup.collection.moveDown"),
+    "i-arrow-up",
+    index === total - 1,
+    () => moveInCollection(item.id, 1),
+    "icon--down",
+  );
+  button(
+    t("popup.collection.remove"),
+    "i-plus",
+    false,
+    () => removeFromCollection(item.id),
+    "icon--remove",
+  );
+
+  return row;
+}
+
+async function renderCollection(): Promise<void> {
+  const items = await listCollection();
+
+  collectionList.replaceChildren(
+    ...items.map((item, index) => collectionRow(item, index, items.length)),
+  );
+  collectionEmpty.hidden = items.length > 0;
+  collectionExportButton.disabled = items.length === 0;
+  collectionClearButton.disabled = items.length === 0;
+  void updateCollectionLabel(items.length);
+}
+
+document.getElementById("open-collection")?.addEventListener("click", () => {
+  void renderCollection()
+    .then(() => showScreen("collection"))
+    .catch((error: unknown) =>
+      showErrorToast(error, "popup.toast.downloadFailed"),
+    );
+});
+
+document.getElementById("collection-back")?.addEventListener("click", () => {
+  showScreen("main");
+});
+
+selectorCollectionButton.addEventListener("click", async () => {
+  const chosen = getSelectedMessages();
+
+  if (chosen.length === 0) {
+    return;
+  }
+
+  try {
+    const count = await addToCollection({
+      title: currentTabTitle ?? "",
+      url: currentTabUrl,
+      addedAt: Date.now(),
+      messages: chosen,
+      images: getSelectedImageFiles(chosen),
+    });
+
+    void updateCollectionLabel(count);
+    showToast(t("popup.collection.added", { count }));
+  } catch (error) {
+    devError("AI Exporter: couldn't add to the collection", error);
+    showErrorToast(error, "popup.toast.downloadFailed");
+  }
+});
+
+collectionExportButton.addEventListener("click", async () => {
+  const format =
+    (document.querySelector<HTMLInputElement>(
+      'input[name="collection-format"]:checked',
+    )?.value as "pdf" | "docx" | "md" | undefined) ?? "pdf";
+
+  collectionExportButton.classList.add("is-busy");
+  setBusy(true);
+
+  try {
+    await waitForPaint();
+
+    const settings = await loadSettings();
+    const { messages, images } = collectionDocument(await listCollection());
+    const filename = buildFilename(
+      COLLECTION_FILE_TITLE,
+      undefined,
+      format,
+      settings.fileNameTemplate,
+    );
+    let blob: Blob;
+    let downloadFilename = filename;
+
+    if (format === "md") {
+      const markdown = await buildMarkdownFromMessages(messages, {
+        tabTitle: COLLECTION_FILE_TITLE,
+        tabUrl: undefined,
+        properties: true,
+        notes: "footnotes",
+      });
+
+      if (images.length > 0) {
+        downloadFilename = buildFilename(
+          COLLECTION_FILE_TITLE,
+          undefined,
+          "zip",
+          settings.fileNameTemplate,
+        );
+        blob = createExportZipBlob(markdown, filename, images);
+      } else {
+        blob = new Blob([markdown], { type: "text/markdown" });
+      }
+    } else {
+      blob = await buildDocumentBlob(
+        format,
+        messages,
+        images,
+        settings,
+        COLLECTION_FILE_TITLE,
+        undefined,
+      );
+    }
+
+    await startDownload(
+      blob,
+      downloadFilename,
+      settings.askWhereToSave,
+      undefined,
+    );
+    showToast(t("popup.toast.downloadStarted"));
+  } catch (error) {
+    devError("AI Exporter: collection download failed", error);
+    showErrorToast(error, "popup.toast.downloadFailed");
+  } finally {
+    collectionExportButton.classList.remove("is-busy");
+    setBusy(false);
+  }
+});
+
+/*
+ * Clearing loses every chat in it, so the button asks for a second
+ * click (a confirm() dialog would close the popup in Firefox).
+ */
+let clearArmedUntil = 0;
+
+collectionClearButton.addEventListener("click", async () => {
+  if (Date.now() > clearArmedUntil) {
+    clearArmedUntil = Date.now() + 4000;
+    collectionClearButton.textContent = t("popup.collection.clearConfirm");
+    window.setTimeout(() => {
+      collectionClearButton.textContent = t("popup.collection.clear");
+    }, 4000);
+    return;
+  }
+
+  clearArmedUntil = 0;
+  collectionClearButton.textContent = t("popup.collection.clear");
+  await clearCollection().catch((error: unknown) =>
+    showErrorToast(error, "popup.toast.downloadFailed"),
+  );
+  await renderCollection();
 });
 
 /*
@@ -2716,5 +3002,6 @@ void initI18n().then(async () => {
   void restoreExportFormat();
   void showCopyShortcut();
   void initUpdateStatus();
+  void updateCollectionLabel();
   renderChatCard(await activeTab);
 });

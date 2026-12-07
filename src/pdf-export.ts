@@ -91,6 +91,9 @@ import {
 } from "./bidi.ts";
 import {
   applyContentSettings,
+  chatLabel,
+  collectionChats,
+  type CollectionChat,
   type ExportImageFile,
   type Message,
 } from "./export-builders.ts";
@@ -657,6 +660,9 @@ export async function buildPdfBlob(
   tabUrl?: string,
 ): Promise<Blob> {
   const pdf: PdfSettings = settings.pdf;
+  // A collection always lists its chats first.
+  const chats = collectionChats(allMessages);
+  const withToc = pdf.includeTableOfContents || chats.length > 0;
   // Thinking and sources only when the settings ask for them.
   const messages = applyContentSettings(allMessages, settings);
 
@@ -824,16 +830,17 @@ export async function buildPdfBlob(
    * A formula MathJax can't typeset, or a failed load, prints the
    * formula's source in code style instead.
    */
-  const site = getChatSite(tabUrl);
+  // A collection's messages each come from their own chat's site
+  const siteOf = (message: Message) => getChatSite(message.chat?.url ?? tabUrl);
   const formulas: MathSpan[] = [];
   const messageContents = messages.map((message) =>
     message.role === "assistant"
-      ? extractMath(message.content, site, formulas)
+      ? extractMath(message.content, siteOf(message), formulas)
       : message.content,
   );
   const thinkingContents = messages.map((message) =>
     message.role === "assistant" && message.thinking
-      ? extractMath(message.thinking, site, formulas)
+      ? extractMath(message.thinking, siteOf(message), formulas)
       : "",
   );
   let renderedFormulas: (RenderedMath | null)[] = [];
@@ -2850,7 +2857,7 @@ export async function buildPdfBlob(
   const showRoleLabels = settings.headingStyle !== "none";
   const ruleBetweenMessages = settings.messageSeparator === "rule";
 
-  if (!pdf.includeTableOfContents) {
+  if (!withToc) {
     drawHeader();
   }
 
@@ -2890,18 +2897,82 @@ export async function buildPdfBlob(
     return Math.min(height, (contentBottom - pdf.marginTop) / 3);
   }
 
+  /*
+   * A collection's chat opens on a page of its own, with its number
+   * and name, the day it was added and its address; the table of
+   * contents lists the chats rather than every message.
+   */
+  function renderChatHeading(chat: CollectionChat): void {
+    if (y > pdf.marginTop) {
+      newPage();
+    }
+
+    tocEntries.push({
+      label: chatLabel(chat),
+      snippet: "",
+      page: doc.getNumberOfPages(),
+      top: y - titleLineHeight,
+    });
+    drawWrappedLines(
+      wrapWords(
+        tokenizeRuns(
+          [
+            {
+              text: `${chats.indexOf(chat) + 1}. ${chatLabel(chat)}`,
+              bold: true,
+            },
+          ],
+          titleFontSize,
+        ),
+        contentWidth,
+        titleFontSize,
+      ),
+      pdf.marginLeft,
+      titleFontSize,
+      titleLineHeight,
+      true,
+    );
+    writePlainLine(
+      `Added ${new Date(chat.addedAt).toLocaleDateString()}`,
+      metaFontSize,
+      metaLineHeight,
+      "normal",
+      MUTED_COLOR,
+    );
+
+    if (chat.url) {
+      renderInlineParagraph(
+        [{ text: chat.url, link: chat.url }],
+        metaFontSize,
+        metaLineHeight,
+        pdf.marginLeft,
+        contentWidth,
+      );
+    }
+
+    y += bodyLineHeight * 0.8;
+  }
+
   for (const [index, message] of messages.entries()) {
-    const roleLabel = siteRoleLabel(message.role, tabUrl);
+    const roleLabel = siteRoleLabel(message.role, message.chat?.url ?? tabUrl);
     const isUser = message.role === "user";
     const sources = message.sources ?? [];
     const preprocessed = preprocessRawContent(
       normalizeNotes(messageContents[index], sources.length),
     );
-    const hasRule = index > 0 && ruleBetweenMessages;
+    const chat =
+      message.chat && message.chat !== messages[index - 1]?.chat
+        ? message.chat
+        : undefined;
+    const hasRule = index > 0 && ruleBetweenMessages && !chat;
     const content = isUser ? fenceUserContent(preprocessed) : preprocessed;
     const blocks = parseBlocks(content, isUser);
     // When it was sent and by which model, when they're exported
     const details = messageDetails(message);
+
+    if (chat) {
+      renderChatHeading(chat);
+    }
 
     // Keep the separator, role label and details with the message's
     // first lines, so none is left alone at the bottom of a page.
@@ -2916,14 +2987,18 @@ export async function buildPdfBlob(
       renderHr();
     }
 
-    tocEntries.push({
-      label: roleLabel,
-      // From the text as written, so a formula in the bookmark
-      // title reads as its LaTeX instead of a placeholder token.
-      snippet: messageSnippet(stripNotes(preprocessRawContent(message.content))),
-      page: doc.getNumberOfPages(),
-      top: y - headingLineHeight,
-    });
+    if (chats.length === 0) {
+      tocEntries.push({
+        label: roleLabel,
+        // From the text as written, so a formula in the bookmark
+        // title reads as its LaTeX instead of a placeholder token.
+        snippet: messageSnippet(
+          stripNotes(preprocessRawContent(message.content)),
+        ),
+        page: doc.getNumberOfPages(),
+        top: y - headingLineHeight,
+      });
+    }
 
     if (showRoleLabels) {
       // Colored per role (rather than plain black like every
@@ -2992,7 +3067,7 @@ export async function buildPdfBlob(
    */
   let tocPageCount = 0;
 
-  if (pdf.includeTableOfContents) {
+  if (withToc) {
     const tocLineHeight = mm(bodyFontSize) * 1.5;
     const tocTitleLineHeight = mm(headingFontSize + 2) * 1.4;
     const perPage = Math.max(
