@@ -426,6 +426,82 @@ export function parseInline(raw: string, style: InlineStyle = {}): InlineRun[] {
 
 /*
  * ---------------------------------------------------------
+ * CITATIONS
+ * ---------------------------------------------------------
+ *
+ * Where a citation number jumps to in a PDF or Word file: the
+ * entry of message `message`'s sources list, or - `written` - the
+ * "[4] Title https://..." line the reply wrote itself. Letters,
+ * digits and "_" only, as Word wants a bookmark's name.
+ */
+export function citeAnchorName(
+  message: number,
+  number: number,
+  written = false,
+): string {
+  return `cite_${message}_${written ? "t" : ""}${number}`;
+}
+
+const CITATION_LINE_RE = /^\s*\[([1-9][0-9]{0,2})\]:?\s+\S/;
+
+/*
+ * The numbers a message's own lines start with - "[4] Title
+ * https://..." - so its other "[4]"s can link to them.
+ */
+export function citationTargets(blocks: Block[]): Set<number> {
+  const targets = new Set<number>();
+
+  for (const block of blocks) {
+    const texts =
+      block.type === "list"
+        ? block.items
+        : block.type === "paragraph" || block.type === "blockquote"
+          ? [block.text]
+          : [];
+
+    for (const line of texts.flatMap((text) => text.split("\n"))) {
+      const match = CITATION_LINE_RE.exec(line);
+
+      if (match) {
+        targets.add(Number(match[1]));
+      }
+    }
+  }
+
+  return targets;
+}
+
+/*
+ * A line's runs with its written citations pointed at their lines:
+ * the "[4]" a line starts with is the spot (`bookmark`), any other
+ * "[4]" a link to it (`anchor`). One with no line stays text.
+ */
+export function linkCitations(
+  runs: InlineRun[],
+  targets: Set<number>,
+  name: (number: number) => string,
+): InlineRun[] {
+  if (targets.size === 0) {
+    return runs;
+  }
+
+  const first = runs.find(
+    (run) => run.text.trim() !== "" || run.math !== undefined || run.notes,
+  );
+
+  return runs.map((run) => {
+    if (run.cite === undefined || !targets.has(run.cite)) {
+      return run;
+    }
+
+    return run === first
+      ? { ...run, bookmark: name(run.cite) }
+      : { ...run, anchor: name(run.cite) };
+  });
+}
+
+/*
+ * ---------------------------------------------------------
  * BLOCK PARSING
  * ---------------------------------------------------------
  */

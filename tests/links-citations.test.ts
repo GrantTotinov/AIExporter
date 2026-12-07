@@ -148,3 +148,80 @@ describe("PDF: links in prompts and replies", () => {
     expect(links.some((link) => link.startsWith("javascript"))).toBe(false);
   });
 });
+
+/* A Gemini reply that wrote its own citations, as in JT's screenshot */
+const WRITTEN = [
+  "Le bailleur doit agir [5][6][7] — mais il impose [1].",
+  "",
+  "Citations :",
+  "",
+  "[1] Article L521-1 du Code de la construction https://www.doctrine.fr/l/texts/codes/LEGITEXT000006074096",
+  "",
+  "[5] Article 1719 du Code civil https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006443069",
+  "",
+  "[6] L'obligation de délivrance https://kohenavocats.fr/2026/04/05/article-1719",
+  "",
+  "[7] Le relogement https://www.nous-avocats.fr/actualites/id-328",
+].join("\n");
+
+const WRITTEN_CHAT: Message[] = [
+  { id: "1", role: "user", order: 0, content: "Mon logement est insalubre." },
+  { id: "2", role: "assistant", order: 1, content: WRITTEN },
+  { id: "3", role: "user", order: 2, content: "Et ensuite ?" },
+  { id: "4", role: "assistant", order: 3, content: "Voir [1].\n\n[1] Service-public https://www.service-public.fr/x" },
+];
+
+describe("Word: citation numbers", () => {
+  it("links a reply's written [n] to its own [n] line, per reply", async () => {
+    const files = await unzip(await buildDocxBlob(WRITTEN_CHAT, [], DEFAULT_SETTINGS, SOURCE));
+    const document = files.get("word/document.xml") ?? "";
+    const parsed = new DOMParser().parseFromString(document, "application/xml");
+    const names = [...document.matchAll(/<w:bookmarkStart w:id="\d+" w:name="([^"]+)"\/>/g)].map((match) => match[1]);
+    const anchors = [...document.matchAll(/<w:hyperlink w:anchor="([^"]+)"/g)].map((match) => match[1]);
+
+    expect(parsed.querySelector("parsererror")).toBeNull();
+    expect(names).toEqual(["cite_1_t1", "cite_1_t5", "cite_1_t6", "cite_1_t7", "cite_3_t1"]);
+    expect(anchors).toEqual(["cite_1_t5", "cite_1_t6", "cite_1_t7", "cite_1_t1", "cite_3_t1"]);
+    // Every web address in the list is a link of its own
+    expect(files.get("word/_rels/document.xml.rels")).toContain(
+      'Target="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006443069" TargetMode="External"',
+    );
+  });
+
+  it("links a note to its source's entry, which links to the page", async () => {
+    const files = await unzip(
+      await buildDocxBlob(
+        [
+          { id: "1", role: "user", order: 0, content: "Rome?" },
+          {
+            id: "2",
+            role: "assistant",
+            order: 1,
+            content: `In 753 BC${String.fromCharCode(0xe310)}1${String.fromCharCode(0xe311)}.`,
+            sources: [{ title: "History of Rome", url: "https://history.example/rome" }],
+          },
+        ],
+        [],
+        DEFAULT_SETTINGS,
+        SOURCE,
+      ),
+    );
+    const document = files.get("word/document.xml") ?? "";
+
+    expect(document).toContain('<w:hyperlink w:anchor="cite_1_1" w:history="1">');
+    expect(document).toMatch(/<w:bookmarkStart w:id="\d+" w:name="cite_1_1"\/><w:hyperlink r:id=/);
+    expect(files.get("word/_rels/document.xml.rels")).toContain('Target="https://history.example/rome"');
+  });
+});
+
+describe("PDF: citation numbers", () => {
+  it("makes every written [n] with a line of its own a jump to that line", async () => {
+    const pdf = await pdfText(WRITTEN_CHAT);
+    const jumps = [...pdf.matchAll(/\/Subtype \/Link [^>]*\/Dest \[\d+ 0 R \/XYZ/g)];
+    const links = [...pdf.matchAll(/\/URI \(([^)]*)\)/g)].map((match) => match[1]);
+
+    // [5] [6] [7] [1] in the first reply, [1] in the second
+    expect(jumps).toHaveLength(5);
+    expect(links).toContain("https://www.nous-avocats.fr/actualites/id-328");
+  });
+});

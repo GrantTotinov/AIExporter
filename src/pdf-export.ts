@@ -37,7 +37,10 @@ import { getChatSite, roleLabel as siteRoleLabel, stripChatSiteSuffix } from "./
 import { extractMath, type MathSpan } from "./math.ts";
 import {
   fenceUserContent,
+  citationTargets,
+  citeAnchorName,
   isTableSeparatorLine,
+  linkCitations,
   parseBlocks,
   parseInline,
   preprocessRawContent,
@@ -790,6 +793,17 @@ export async function buildPdfBlob(
 
   /* The sources the message being drawn cites (see noteWords) */
   let currentSources: MessageSource[] = [];
+  /* Its place, and the "[4] ..." lines it wrote itself (see citationTargets) */
+  let currentMessage = 0;
+  let currentTargets = new Set<number>();
+  /*
+   * Where each citation's entry ended up, and the links to one:
+   * jsPDF writes a link out only with the file, so its page is
+   * filled in once every entry - and the table of contents' pages
+   * before them - is in place.
+   */
+  const anchorSpots = new Map<string, { page: number; top: number }>();
+  const anchorLinks: { name: string; options: { pageNumber?: number; top?: number } }[] = [];
 
   const footerReserve = pdf.includePageNumbers || pdf.includeUserInfo ? 8 : 0;
   const contentBottom = pageHeight - pdf.marginBottom - footerReserve;
@@ -976,7 +990,7 @@ export async function buildPdfBlob(
   }
 
   function runColor(run: InlineStyle): Rgb {
-    return run.link
+    return run.link || run.anchor
       ? LINK_COLOR
       : run.code
         ? CODE_TEXT_COLOR
@@ -1095,15 +1109,17 @@ export async function buildPdfBlob(
 
   /*
    * A note becomes a small raised "[1]" per source it cites, each
-   * linking to its source's page, like a footnote's number.
+   * linking to its source's entry under the reply, where the page's
+   * own link is - like a footnote's number.
    */
   function noteWords(run: InlineRun, fontSize: number): Word[] {
     return (run.notes ?? []).map((number) => {
-      const url = currentSources[number - 1]?.url ?? "";
       const noteRun: InlineRun = {
         text: `[${number}]`,
         sup: true,
-        ...(isSafeSourceUrl(url) ? { link: url } : {}),
+        ...(currentSources[number - 1]
+          ? { anchor: citeAnchorName(currentMessage, number) }
+          : {}),
       };
 
       setRunFont(noteRun, fontSize);
@@ -1739,11 +1755,14 @@ export async function buildPdfBlob(
 
       forEachSpan(
         line,
-        // No javascript: or data: link, from a reply or anywhere else
+        // No javascript: or data: link, from a reply or anywhere else;
+        // "#name" for a citation's entry
         (word) =>
           word.run.link && SAFE_LINK_RE.test(word.run.link)
             ? word.run.link
-            : undefined,
+            : word.run.anchor
+              ? `#${word.run.anchor}`
+              : undefined,
         (first, last, url) => {
           const width = spanWidth(first, last);
 
@@ -1753,17 +1772,32 @@ export async function buildPdfBlob(
             doc.line(starts[first], y + 0.7, starts[first] + width, y + 0.7);
           }
 
+          const internal: { pageNumber?: number; top?: number } = {};
+
           doc.link(
             starts[first],
             y - mm(fontSize) * 0.9,
             width,
             mm(fontSize) * 1.2,
-            {
-              url,
-            },
+            url.startsWith("#") ? internal : { url },
           );
+
+          if (url.startsWith("#")) {
+            anchorLinks.push({ name: url.slice(1), options: internal });
+          }
         },
       );
+
+      for (const word of line) {
+        const name = word.run.bookmark;
+
+        if (name && !anchorSpots.has(name)) {
+          anchorSpots.set(name, {
+            page: doc.getCurrentPageInfo().pageNumber,
+            top: y - lineHeight,
+          });
+        }
+      }
 
       forEachSpan(
         line,
@@ -1830,7 +1864,12 @@ export async function buildPdfBlob(
     x: number,
     width: number,
   ): void {
-    const words = tokenizeRuns(runs, fontSize);
+    const words = tokenizeRuns(
+      linkCitations(runs, currentTargets, (number) =>
+        citeAnchorName(currentMessage, number, true),
+      ),
+      fontSize,
+    );
 
     if (words.every(isSpace)) {
       return;
@@ -2619,10 +2658,11 @@ export async function buildPdfBlob(
     sources.forEach((source, index) => {
       const label = sourceLabel(source);
       const host = sourceHost(source.url);
+      const bookmark = citeAnchorName(currentMessage, index + 1);
       const runs: InlineRun[] = [
         isSafeSourceUrl(source.url)
-          ? { text: label, link: source.url }
-          : { text: label },
+          ? { text: label, link: source.url, bookmark }
+          : { text: label, bookmark },
         ...(host && host !== label ? [{ text: ` · ${host}`, muted: true }] : []),
       ];
       const rtl = isRtlParagraph(label);
@@ -2908,6 +2948,8 @@ export async function buildPdfBlob(
     }
 
     currentSources = sources;
+    currentMessage = index;
+    currentTargets = citationTargets(blocks);
 
     if (thinkingContents[index]) {
       renderThinking(
@@ -3024,6 +3066,16 @@ export async function buildPdfBlob(
 
       y += tocLineHeight;
     });
+  }
+
+  // Every citation link to where its entry is
+  for (const { name, options } of anchorLinks) {
+    const spot = anchorSpots.get(name);
+
+    if (spot) {
+      options.pageNumber = spot.page + tocPageCount;
+      options.top = Math.max(0, spot.top);
+    }
   }
 
   /*
