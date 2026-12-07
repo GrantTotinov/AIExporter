@@ -282,16 +282,18 @@ describe("PDF", () => {
     });
   });
 
-  it("links every note and source to its page, with thinking drawn too", async () => {
+  it("links every note to its source's entry and every source to its page, with thinking drawn too", async () => {
     const blob = await buildPdfBlob(MESSAGES, [], WITH_THINKING, SOURCE.tabTitle, SOURCE.tabUrl);
     const pdf = new TextDecoder("latin1").decode(new Uint8Array(await blob.arrayBuffer()));
     const links = [...pdf.matchAll(/\/URI \(([^)]*)\)/g)].map((match) => match[1]);
+    const jumps = [...pdf.matchAll(/\/Subtype \/Link [^>]*\/Dest \[\d+ 0 R \/XYZ/g)];
 
-    // The chat's own link, three notes and two sources in the first
-    // reply, one note and one source in the second.
-    expect(links.filter((link) => link === "https://history.example/rome")).toHaveLength(3);
-    expect(links.filter((link) => link === "https://www.legends.example/romulus")).toHaveLength(2);
-    expect(links.filter((link) => link === "https://paris.example/")).toHaveLength(2);
+    // Each source's title links to its page; the notes - three in
+    // the first reply, one in the second - to the source's entry.
+    expect(links.filter((link) => link === "https://history.example/rome")).toHaveLength(1);
+    expect(links.filter((link) => link === "https://www.legends.example/romulus")).toHaveLength(1);
+    expect(links.filter((link) => link === "https://paris.example/")).toHaveLength(1);
+    expect(jumps).toHaveLength(4);
   });
 
   it("leaves notes and sources out when they're off", async () => {

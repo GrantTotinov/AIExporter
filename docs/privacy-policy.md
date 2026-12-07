@@ -1,9 +1,9 @@
 AIExporter
 Privacy Policy for AIExporter
 
-Effective date: October 8, 2026
+Effective date: December 7, 2026
 
-AIExporter (formerly AI Exporter / GPTChatDownloader) is a browser extension that allows users to export their conversations on ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Microsoft Copilot, Mistral Le Chat, Meta AI, Kimi, Doubao, Qwen, Qianwen, Tencent Yuanbao and Z.ai as PDF, Word, HTML, an image (PNG), Markdown, plain text, JSON, CSV or Excel, copy conversations to the clipboard, open the data export that ChatGPT or Claude provides, optionally save exports directly to a GitHub repository or a Notion workspace, and, when the user turns it on, back up new and changed conversations automatically into the Downloads folder or a private GitHub repository.
+AIExporter (formerly AI Exporter / GPTChatDownloader) is a browser extension that allows users to export their conversations on ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Microsoft Copilot, Mistral Le Chat, Meta AI, Kimi, Doubao, Qwen, Qianwen, Tencent Yuanbao and Z.ai as PDF, Word, HTML, an image (PNG), Markdown, plain text, JSON, CSV or Excel, copy conversations to the clipboard, open the data export that ChatGPT or Claude provides, gather chats from several AI sites into one file (a collection), optionally save exports directly to a GitHub repository or a Notion workspace or upload them to the user's Drime Cloud account, and, when the user turns it on, back up new and changed conversations automatically into the Downloads folder or a private GitHub repository.
 
 This Privacy Policy explains what information AIExporter processes, how it is used, and where it is stored.
 
@@ -23,6 +23,7 @@ This may include:
     The reasoning ("thinking") a model showed before answering, and the web pages an answer cites, when the site provides them
     The date and time each message was sent, and the AI model that wrote an answer, when the site provides them
     Images attached to or generated in the conversation, when image bundling is enabled
+    Files uploaded to the conversation, such as PDF, Word or text files, when image bundling is enabled (on ChatGPT and Claude)
     Conversation message identifiers
     Conversation structure and ordering information required to reconstruct the conversation
 
@@ -59,6 +60,11 @@ Notion account information
 If you choose to connect Notion, you paste the key of a Notion integration you created yourself. AIExporter uses it to read the name of your Notion workspace and the titles of the pages you shared with that integration, so that you can pick where to save.
 
 The Notion integration key is stored locally in the browser using the extension's local storage. The extension does not receive or store your Notion password.
+Drime Cloud account information
+
+If you choose to connect Drime Cloud, you paste an access token you created in your Drime Cloud account. AIExporter uses it to check the token and read your account's email address (or, without one, its name), which the Settings page shows, and to upload your exports.
+
+The Drime Cloud access token is stored locally in the browser using the extension's local storage. The extension does not receive or store your Drime Cloud password.
 
 2. How Information Is Used
 
@@ -84,6 +90,14 @@ Notion export
 When you explicitly choose Save to Notion, the selected messages are sent directly to Notion's API (api.notion.com) and saved as a new page inside the Notion page you selected. Images from the conversation are not sent to Notion.
 
 AIExporter does not send Notion exports to a server operated by the developer.
+Drime Cloud upload
+
+While Drime Cloud is connected, each file you save from the popup, from Save many chats or from the data export page is also uploaded to your Drime Cloud account: AIExporter asks Drime Cloud's API (app.drime.cloud) for an upload address, sends the file to Drime Cloud's storage (Cloudflare R2, *.r2.cloudflarestorage.com) and registers it in your account. Automatic backups are not uploaded.
+
+AIExporter does not send Drime Cloud uploads to a server operated by the developer.
+Collection
+
+When you choose Add to collection, the chat (or the messages you picked from it), with its pictures and uploaded files, is kept in the browser's own storage (IndexedDB) on your device, so that you can later save several chats as one file. It is never uploaded by the collection itself, and it stays there until you remove it, clear the collection or remove the extension.
 
 3. GitHub Authorization
 
@@ -107,13 +121,18 @@ Notion integration is optional. AIExporter asks the browser for permission to re
 You connect Notion with an integration key: you create your own Notion integration, paste its key into the extension's Settings page, and choose in Notion which pages the integration may use. No developer-operated service is involved.
 
 You can disconnect Notion at any time from the extension's Settings page, which removes the stored Notion integration key. You can also remove AIExporter's access from Notion's own Settings, under Connections.
+Drime Cloud Authorization
+
+Drime Cloud integration is optional. AIExporter asks the browser for permission to reach app.drime.cloud and Drime Cloud's storage (*.r2.cloudflarestorage.com) only when you connect Drime Cloud.
+
+You connect Drime Cloud with an access token you create in your Drime Cloud account. You can disconnect Drime Cloud at any time from the extension's Settings page, which removes the stored token. You can also delete the token in your Drime Cloud account.
 
 4. Data Storage
 
 AIExporter does not maintain a remote database or server for user data.
 Conversation content
 
-Conversation content is not persistently stored by AIExporter.
+Conversation content is not persistently stored by AIExporter, except the chats you add to the collection, which are kept in the browser's IndexedDB storage on your device until you remove them, clear the collection or remove the extension.
 
 During an export, conversation data exists temporarily in the extension's runtime memory while the export (Markdown, plain text, or PDF) is being generated.
 
@@ -122,7 +141,7 @@ GitHub and Notion access tokens
 
 The GitHub access token is stored locally in Chrome extension storage on the user's device.
 
-It is removed when the user disconnects GitHub through the extension or when the token is detected to be invalid or revoked. The Notion integration key is stored and removed the same way.
+It is removed when the user disconnects GitHub through the extension or when the token is detected to be invalid or revoked. The Notion integration key is stored and removed the same way, and so is the Drime Cloud access token, with the email address or name of the Drime Cloud account it belongs to.
 Extension settings
 
 Export preferences, such as heading style, timestamp preference, message spacing, the file name pattern, whether sources and the AI's thinking are included, and export format, are stored using Chrome's extension storage so that the selected preferences can be used across browser sessions. The name of the GitHub repository and the ID of the Notion page an export was last saved to are kept in the extension's local storage, so that the popup can suggest them again.
@@ -142,19 +161,20 @@ AIExporter does not sell, rent, or share user data with advertisers, analytics p
 
 The extension communicates with the following external services when their functionality is used:
 
-    ChatGPT (chatgpt.com) — to access the currently open conversation using the user's existing authenticated ChatGPT session.
-    Claude (claude.ai) — to access the currently open conversation using the user's existing authenticated Claude session.
+    ChatGPT (chatgpt.com) — to access the currently open conversation using the user's existing authenticated ChatGPT session, and, when image bundling is enabled, ChatGPT's file servers to download the pictures and files uploaded to the conversation.
+    Claude (claude.ai) — to access the currently open conversation using the user's existing authenticated Claude session, and, when image bundling is enabled, to download the pictures and PDF files uploaded to the conversation.
     Gemini (gemini.google.com) — to access the currently open conversation using the user's existing authenticated Google session, and, when image bundling is enabled, Google's image servers (such as lh3.googleusercontent.com) to download the conversation's images.
     DeepSeek (chat.deepseek.com) — to access the currently open conversation using the user's existing DeepSeek session, and, when image bundling is enabled, DeepSeek's file service (files.deepseeksvc.com) to download the images uploaded to the conversation.
     Grok (grok.com) — to access the currently open conversation using the user's existing authenticated Grok session, and, when image bundling is enabled, Grok's asset server (assets.grok.com) to download the conversation's images.
     Perplexity (perplexity.ai) — to access the currently open conversation using the user's existing authenticated Perplexity session, and, when image bundling is enabled, the servers that host the images attached to the conversation.
     GitHub (github.com and api.github.com) — when the user connects GitHub, explicitly saves an export to GitHub, or turns on automatic backup into a GitHub repository.
     Notion (api.notion.com) — when the user connects Notion, picks a page, or explicitly saves an export to Notion.
+    Drime Cloud (app.drime.cloud, and its storage on *.r2.cloudflarestorage.com) — when the user connects Drime Cloud, and, while it is connected, to upload each file the user saves (see Drime Cloud upload).
     Microsoft Copilot (copilot.microsoft.com), Kimi (www.kimi.com and www.kimi.ai), Doubao (www.doubao.com), Qwen (chat.qwen.ai), Qianwen (www.qianwen.com and chat2-api.qianwen.com), Tencent Yuanbao (yuanbao.tencent.com) and Z.ai (chat.z.ai) — to access the currently open conversation, or the list of your conversations for Save many chats, using the user's existing session on that site.
     Mistral Le Chat (chat.mistral.ai) and Meta AI (www.meta.ai) — no requests are made; the conversation is read from the open page.
     Chrome Web Store or Firefox Add-ons (addons.mozilla.org) — to check whether a newer version of AIExporter is available. In Chrome, this check goes through the browser's own extension update service. In Firefox, the extension asks the public addons.mozilla.org API for AIExporter's current version, sending only AIExporter's public add-on ID and no cookies. No conversation content or personal data is included in either check.
 
-GitHub and Notion receive information according to the functionality and permissions authorized by the user.
+GitHub, Notion and Drime Cloud receive information according to the functionality and permissions authorized by the user.
 
 No conversation content is sent to the developer's own servers, regardless of export format.
 
@@ -172,6 +192,8 @@ You can:
     Turn automatic backup on or off, and choose how often it runs, where it saves and which private GitHub repository receives it.
     Choose whether to save an export to Notion, and which Notion page receives it.
     Disconnect Notion from the extension's Settings page.
+    Connect or disconnect Drime Cloud from the extension's Settings page.
+    Remove chats from the collection, or clear it.
     Remove the extension from Chrome.
 
 Removing the extension also removes its locally stored extension data managed by Chrome.
@@ -187,11 +209,11 @@ The extension:
     Does not operate a server for user conversation data, for any export format.
     Stores the GitHub access token locally rather than in synchronized Chrome storage.
     Does not store GitHub passwords.
-    Stores the Notion integration key locally rather than in synchronized Chrome storage.
-    Sends conversation content to GitHub or Notion only when the user explicitly chooses a GitHub or Notion export, or turns on automatic backup into a GitHub repository.
-    Uses HTTPS when communicating with the supported AI chat sites, GitHub, Notion and add-on store endpoints.
+    Stores the Notion integration key and the Drime Cloud access token locally rather than in synchronized Chrome storage.
+    Sends conversation content to GitHub, Notion or Drime Cloud only when the user explicitly chooses a GitHub or Notion export, turns on automatic backup into a GitHub repository, or connects Drime Cloud.
+    Uses HTTPS when communicating with the supported AI chat sites, GitHub, Notion, Drime Cloud and add-on store endpoints.
 
-No method of electronic storage or transmission can guarantee absolute security. Users should take appropriate care when exporting sensitive conversations to external destinations such as GitHub or Notion.
+No method of electronic storage or transmission can guarantee absolute security. Users should take appropriate care when exporting sensitive conversations to external destinations such as GitHub, Notion or Drime Cloud.
 
 8. Third-Party Services
 
@@ -241,6 +263,11 @@ Notion
 Notion integration uses an integration key created by the user, and the Notion REST API.
 
 When a user chooses to use Notion integration, Notion processes the information according to its own terms and privacy practices.
+Drime Cloud
+
+Drime Cloud integration uses an access token created by the user, and Drime Cloud's API.
+
+When a user chooses to use Drime Cloud integration, Drime Cloud processes the information according to its own terms and privacy practices.
 
 9. Children's Privacy
 

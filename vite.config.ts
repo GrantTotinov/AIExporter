@@ -26,6 +26,7 @@ export default defineConfig({
         options: "src/options.ts",
         bulk: "src/bulk.ts",
         archive: "src/archive.ts",
+        "whats-new": "src/whats-new.ts",
       },
       output: {
         entryFileNames: "[name].js",

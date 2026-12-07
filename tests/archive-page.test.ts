@@ -42,13 +42,20 @@ beforeAll(() => {
   };
 });
 
-async function openPage(): Promise<void> {
+async function openPage(local: Record<string, unknown> = {}): Promise<void> {
   document.body.innerHTML = BODY;
   vi.stubGlobal("chrome", {
     storage: {
       sync: { get: vi.fn(async (defaults: Record<string, unknown>) => defaults) },
-      local: { get: vi.fn(async () => ({})) },
+      local: {
+        get: vi.fn(async (keys?: string | string[]) =>
+          keys === undefined
+            ? { ...local }
+            : Object.fromEntries([keys].flat().filter((key) => key in local).map((key) => [key, local[key]])),
+        ),
+      },
     },
+    permissions: { contains: vi.fn(async () => true) },
     i18n: { getUILanguage: () => "en-US" },
     downloads: { download },
   });
@@ -141,5 +148,32 @@ describe("the data export page", () => {
       filename: expect.stringMatching(/^claude-export-\d{4}-\d{2}-\d{2}\.zip$/),
       saveAs: true,
     });
+  });
+});
+
+describe("the data export page and Drime Cloud", () => {
+  it("uploads the ZIP too, and says when that failed", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ message: "x" }), { status: 401 }));
+
+    vi.stubGlobal("fetch", fetchMock);
+    await openPage({ drimeToken: "tok", drimeAccount: "me" });
+    pick(EXPORT);
+    await vi.waitFor(() => expect(document.querySelectorAll(".chat-row")).toHaveLength(2));
+
+    document.querySelector<HTMLInputElement>('input[value="md"]')!.click();
+    document.querySelector<HTMLInputElement>(".chat-row input")!.click();
+    document.getElementById("export")!.click();
+
+    await vi.waitFor(() => {
+      expect(document.getElementById("archive-status")?.textContent).toBe(
+        "Chats saved in one ZIP: 1. Drime Cloud didn't accept the token.",
+      );
+    });
+    expect(document.getElementById("archive-status")?.classList.contains("is-error")).toBe(true);
+    expect(download).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://app.drime.cloud/api/v1/s3/simple/presign",
+      expect.anything(),
+    );
   });
 });

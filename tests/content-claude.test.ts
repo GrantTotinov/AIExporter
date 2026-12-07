@@ -339,6 +339,135 @@ describe("content.ts on claude.ai", () => {
     expect(imageCall?.[1]).toMatchObject({ credentials: "include" });
   });
 
+  it("saves an uploaded text file whole under attachments/ and links to it", async () => {
+    const data = conversation();
+
+    data.chat_messages[0].attachments = [
+      { file_name: "my notes (v2).txt", extracted_content: "line 1\nline 2 \u00e9" },
+      { file_name: "my notes (v2).txt", extracted_content: "other" },
+      { file_name: "book.pdf", extracted_content: "Chapter 1" },
+    ] as never;
+    serveClaudeApi({}, data);
+
+    const response = await loadConversation(true);
+    const files = response.data.images.filter((file: { path: string }) =>
+      file.path.startsWith("attachments/"),
+    );
+
+    expect(response.data.messages[0].content).toContain(
+      "[Attachment: my_notes_v2_.txt](attachments/my_notes_v2_.txt)\n\n" +
+        "[Attachment: my_notes_v2_-2.txt](attachments/my_notes_v2_-2.txt)\n\n" +
+        "[Attachment: book.pdf]",
+    );
+    expect(response.data.messages[0].attachmentPaths).toEqual([
+      "attachments/my_notes_v2_.txt",
+      "attachments/my_notes_v2_-2.txt",
+    ]);
+    expect(files.map((file: { path: string }) => file.path)).toEqual([
+      "attachments/my_notes_v2_.txt",
+      "attachments/my_notes_v2_-2.txt",
+    ]);
+    expect(new TextDecoder().decode(Uint8Array.from(atob(files[0].base64), (c) => c.charCodeAt(0)))).toBe(
+      "line 1\nline 2 \u00e9",
+    );
+
+    // Without bundling, only the names
+    const plain = await loadConversation(false);
+
+    expect(plain.data.messages[0].content).toContain("[Attachment: my notes (v2).txt]");
+    expect(plain.data.messages[0].attachmentPaths).toBeUndefined();
+  });
+
+  it("downloads an uploaded PDF under attachments/ and keeps a Word file's name", async () => {
+    const PDF_ID = "129fdc89-a41e-45f8-87fd-35976975608b";
+    const GONE_ID = "229fdc89-a41e-45f8-87fd-35976975608b";
+    const pdf = new TextEncoder().encode("%PDF-1.4 cv");
+    const data = conversation();
+    const document = (id: string, name: string, url = `/api/${ORG_ID}/files/${id}/document_pdf`) => ({
+      file_kind: "document",
+      file_uuid: id,
+      file_name: name,
+      document_asset: { url, file_variant: "original" },
+    });
+
+    // From a dump of a real chat: "files", not files_v2.
+    delete (data.chat_messages[0] as { files_v2?: unknown }).files_v2;
+    (data.chat_messages[0] as { files?: unknown }).files = [
+      document(PDF_ID, "My CV (2026).pdf"),
+      { file_kind: "blob", file_uuid: "b8fe7123-e665-4b87-831f-fe9c6f487995", file_name: "CV.docx" },
+      document(GONE_ID, "old.pdf"),
+      document(GONE_ID, "elsewhere.pdf", "https://files.example.com/elsewhere.pdf"),
+    ];
+    serveClaudeApi(
+      {
+        [`/api/${ORG_ID}/files/${PDF_ID}/document_pdf`]: () =>
+          new Response(pdf, { headers: { "content-type": "application/pdf" } }),
+        [`/api/${ORG_ID}/files/${GONE_ID}/document_pdf`]: () => new Response("gone", { status: 410 }),
+      },
+      data,
+    );
+
+    const response = await loadConversation(true);
+
+    expect(response.data.messages[0].content).toBe(
+      "[Attachment: My_CV_2026_.pdf](attachments/My_CV_2026_.pdf)\n\n" +
+        "[Attachment: CV.docx]\n\n" +
+        "[Attachment: old.pdf]\n\n" +
+        "[Attachment: elsewhere.pdf]\n\n" +
+        "What's in this picture?",
+    );
+    expect(response.data.messages[0].attachmentPaths).toEqual(["attachments/My_CV_2026_.pdf"]);
+    expect(response.data.images).toEqual([
+      {
+        path: "attachments/My_CV_2026_.pdf",
+        mimeType: "application/pdf",
+        base64: btoa("%PDF-1.4 cv"),
+        sizeBytes: pdf.length,
+      },
+    ]);
+    // Only claude.ai's own API gets the session.
+    expect(
+      fetchMock.mock.calls.every(([input]) => String(input).startsWith("https://claude.ai/api/")),
+    ).toBe(true);
+
+    // Without bundling, nothing is downloaded.
+    fetchMock.mockClear();
+
+    const plain = await loadConversation(false);
+
+    expect(plain.data.messages[0].content).toMatch(/^\[Attachment: My CV \(2026\)\.pdf\]\n\n/);
+    expect(requestedPaths().some((path) => path.includes("/files/"))).toBe(false);
+  });
+
+  it("keeps only the name of a PDF over the 8 MB limit", async () => {
+    const PDF_ID = "329fdc89-a41e-45f8-87fd-35976975608b";
+    const data = conversation();
+
+    (data.chat_messages[0] as { files_v2?: unknown }).files_v2 = [
+      {
+        file_kind: "document",
+        file_uuid: PDF_ID,
+        file_name: "book.pdf",
+        document_asset: { url: `/api/${ORG_ID}/files/${PDF_ID}/document_pdf`, file_variant: "original" },
+      },
+    ];
+    serveClaudeApi(
+      {
+        [`/api/${ORG_ID}/files/${PDF_ID}/document_pdf`]: () =>
+          new Response("%PDF", {
+            headers: { "content-type": "application/pdf", "content-length": String(9 * 1024 * 1024) },
+          }),
+      },
+      data,
+    );
+
+    const response = await loadConversation(true);
+
+    expect(response.data.messages[0].content).toBe("[Attachment: book.pdf]\n\nWhat's in this picture?");
+    expect(response.data.messages[0].attachmentPaths).toBeUndefined();
+    expect(response.data.images).toEqual([]);
+  });
+
   it("leaves images out when image bundling is off", async () => {
     serveClaudeApi();
 

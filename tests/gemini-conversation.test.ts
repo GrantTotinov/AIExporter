@@ -689,6 +689,29 @@ describe("convertGeminiTurns", () => {
     ]);
   });
 
+  it("keeps an uploaded image's download and thumbnail addresses to fall back on", () => {
+    const upload = fillTo(12, {
+      1: 1,
+      2: "photo.jpg",
+      7: [
+        "https://lh3.googleusercontent.com/gg/thumb",
+        "https://lh3.googleusercontent.com/gg/download",
+        "https://images.example.com/not-google",
+      ],
+      11: "image/jpeg",
+    });
+    const [message] = convertGeminiTurns([turn("r_1", prompt("Look", [upload]), null)]);
+
+    expect(message.parts[0]).toEqual({
+      kind: "image",
+      image: {
+        url: "https://lh3.googleusercontent.com/gg/download",
+        alternates: ["https://lh3.googleusercontent.com/gg/thumb"],
+        fileName: "photo.jpg",
+      },
+    });
+  });
+
   it("reads the second copy of the attachment list if the first is missing", () => {
     const userPrompt = prompt("Read this");
     (userPrompt[0] as unknown[])[4] = [[], [otherFile("data.csv", "text/csv")]];

@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import POPUP_HTML from "../public/popup.html?raw";
 import en from "../src/locales/en.json";
+import { installFakeIndexedDb } from "./fake-indexeddb";
 
 const { buildPdfBlob } = vi.hoisted(() => ({
   buildPdfBlob: vi.fn(
@@ -57,6 +58,10 @@ let githubStatus: Response;
 let githubRepos: Response;
 let notionStatus: Response;
 let notionPages: Response;
+/* What background.ts answers a download */
+let downloadReply: Response;
+/* Whether Google's image server is allowed (see popup.geminiImagesHint) */
+let googleImagesAllowed: boolean;
 let messageListeners: ((message: unknown) => void)[] = [];
 /* Whether the tab has a content script to answer the popup */
 let contentScriptReady: boolean;
@@ -131,7 +136,7 @@ const runtimeSendMessage = vi.fn(
           data: { url: "https://www.notion.so/Trip-ideas-0b2f7a52" },
         };
       case "DOWNLOAD_START":
-        return { success: true, data: { downloadId: 1 } };
+        return downloadReply;
       default:
         return { success: true };
     }
@@ -212,6 +217,7 @@ async function openPopup(): Promise<void> {
       ]),
     },
     i18n: { getUILanguage: () => "en-US" },
+    permissions: { contains: vi.fn(async () => googleImagesAllowed) },
   });
 
   document.body.innerHTML = POPUP_BODY;
@@ -303,6 +309,9 @@ beforeEach(() => {
   messageListeners = [];
   contentScriptReady = true;
   reloadOnLoad = false;
+  downloadReply = { success: true, data: { downloadId: 1 } };
+  googleImagesAllowed = false;
+  installFakeIndexedDb();
 });
 
 afterEach(() => {
@@ -1270,5 +1279,328 @@ describe("popup: save to GitHub", () => {
 
     expect(byId("export-view").hidden).toBe(false);
     expect(byId("github-view").hidden).toBe(true);
+  });
+});
+
+/* The files in a ZIP, by path, as text */
+async function unzipText(base64: string): Promise<Map<string, string>> {
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  const files = new Map<string, string>();
+  let offset = 0;
+
+  while (view.getUint32(offset, true) === 0x04034b50) {
+    const size = view.getUint32(offset + 18, true);
+    const nameLength = view.getUint16(offset + 26, true);
+    const extraLength = view.getUint16(offset + 28, true);
+    const nameStart = offset + 30;
+    const dataStart = nameStart + nameLength + extraLength;
+
+    files.set(
+      new TextDecoder().decode(bytes.subarray(nameStart, nameStart + nameLength)),
+      new TextDecoder().decode(bytes.subarray(dataStart, dataStart + size)),
+    );
+    offset = dataStart + size;
+  }
+
+  return files;
+}
+
+describe("popup: collection", () => {
+  const CLAUDE_TAB = {
+    id: 8,
+    url: `https://claude.ai/chat/${UUID}`,
+    title: "Rome - Claude",
+  };
+
+  function collectionRows(): HTMLLIElement[] {
+    return Array.from(document.querySelectorAll<HTMLLIElement>(".collection-item"));
+  }
+
+  function rowTitles(): string[] {
+    return collectionRows().map(
+      (row) => row.querySelector(".collection-item-title")!.textContent ?? "",
+    );
+  }
+
+  /* The ↑, ↓ and ✕ buttons of a row */
+  function rowButton(index: number, label: string): HTMLButtonElement {
+    return collectionRows()[index].querySelector<HTMLButtonElement>(
+      `button[aria-label="${label}"]`,
+    )!;
+  }
+
+  async function addChat(tab: typeof CHATGPT_TAB, uncheck: number[] = []): Promise<void> {
+    activeTab = { ...tab };
+    await openPopup();
+    await openExportScreen();
+
+    for (const index of uncheck) {
+      rowCheckbox(index).click();
+    }
+
+    const before = byId("toast-text").textContent;
+
+    byId<HTMLButtonElement>("selector-collection-button").click();
+
+    await vi.waitFor(() => {
+      expect(byId("toast-text").textContent).not.toBe(before);
+      expect(byId("toast-text").textContent).toMatch(/^Added to the collection/);
+    });
+  }
+
+  async function openCollection(): Promise<void> {
+    byId<HTMLButtonElement>("collection-back").click();
+    byId<HTMLButtonElement>("selector-cancel").click();
+    byId<HTMLButtonElement>("open-collection").click();
+
+    await vi.waitFor(() => {
+      expect(byId("collection-view").hidden).toBe(false);
+    });
+  }
+
+  it("adds the selected messages and counts the chats", async () => {
+    await openPopup();
+    expect(byId("open-collection-label").textContent).toBe(en["popup.collection.title"]);
+
+    await addChat(CHATGPT_TAB, [2]);
+    expect(byId("toast-text").textContent).toBe("Added to the collection. Chats in it: 1");
+    expect(byId("open-collection-label").textContent).toBe("Collection (1)");
+
+    await addChat(CLAUDE_TAB);
+    expect(byId("open-collection-label").textContent).toBe("Collection (2)");
+
+    await openCollection();
+
+    expect(rowTitles()).toEqual(["ChatGPT: Trip ideas", "Claude: Rome"]);
+    expect(
+      collectionRows()[0].querySelector(".collection-item-meta")!.textContent,
+    ).toMatch(/^Messages: 2 · added /);
+    expect(byId("collection-empty").hidden).toBe(true);
+    expect(rowButton(0, "Move up").disabled).toBe(true);
+    expect(rowButton(1, "Move down").disabled).toBe(true);
+  });
+
+  it("can't add when no message is selected", async () => {
+    await openPopup();
+    await openExportScreen();
+
+    byId<HTMLInputElement>("selector-select-all").click();
+    if (rowCheckbox(0).checked) {
+      byId<HTMLInputElement>("selector-select-all").click();
+    }
+
+    expect(byId<HTMLButtonElement>("selector-collection-button").disabled).toBe(true);
+  });
+
+  it("reorders, removes, and clears only on the second click", async () => {
+    await addChat(CHATGPT_TAB);
+    await addChat(CLAUDE_TAB);
+    await openCollection();
+
+    rowButton(0, "Move down").click();
+    await vi.waitFor(() => {
+      expect(rowTitles()).toEqual(["Claude: Rome", "ChatGPT: Trip ideas"]);
+    });
+
+    rowButton(0, "Remove").click();
+    await vi.waitFor(() => {
+      expect(rowTitles()).toEqual(["ChatGPT: Trip ideas"]);
+    });
+
+    const clear = byId<HTMLButtonElement>("collection-clear");
+
+    clear.click();
+    expect(clear.textContent).toBe(en["popup.collection.clearConfirm"]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(rowTitles()).toHaveLength(1);
+
+    clear.click();
+    await vi.waitFor(() => {
+      expect(rowTitles()).toEqual([]);
+      expect(byId("collection-empty").hidden).toBe(false);
+      expect(byId<HTMLButtonElement>("collection-export").disabled).toBe(true);
+    });
+  });
+
+  it("saves every chat as one PDF, each message knowing its chat", async () => {
+    await addChat(CHATGPT_TAB, [2]);
+    await addChat(CLAUDE_TAB);
+    await openCollection();
+
+    byId<HTMLButtonElement>("collection-export").click();
+
+    await vi.waitFor(() => {
+      expect(sentMessages("DOWNLOAD_START")).toHaveLength(1);
+    });
+
+    const [messages, , , title, url] = buildPdfBlob.mock.calls.at(-1) as unknown as [
+      { id: string; chat?: { title: string; url?: string } }[],
+      unknown,
+      unknown,
+      string,
+      string | undefined,
+    ];
+    const download = sentMessages("DOWNLOAD_START")[0];
+
+    expect(messages.map((message) => message.id)).toEqual(["1-1", "1-2", "2-1", "2-2", "2-3"]);
+    expect(messages[0].chat).toMatchObject({ title: "Trip ideas - ChatGPT", url: CHATGPT_TAB.url });
+    expect(messages[4].chat).toMatchObject({ title: "Rome - Claude", url: CLAUDE_TAB.url });
+    expect(title).toBe("AI chats collection");
+    expect(url).toBeUndefined();
+    expect(download.filename).toMatch(/\.pdf$/);
+    expect(download.tabId).toBeUndefined();
+  });
+
+  it("saves it as Markdown, with its contents first", async () => {
+    await addChat(CHATGPT_TAB);
+    await addChat(CLAUDE_TAB);
+    await openCollection();
+
+    document
+      .querySelector<HTMLInputElement>('input[name="collection-format"][value="md"]')!
+      .click();
+    byId<HTMLButtonElement>("collection-export").click();
+
+    await vi.waitFor(() => {
+      expect(sentMessages("DOWNLOAD_START")).toHaveLength(1);
+    });
+
+    const download = sentMessages("DOWNLOAD_START")[0];
+    const markdown = decodeBase64(download.content as string);
+
+    expect(download.filename).toMatch(/\.md$/);
+    expect(markdown).toContain("## Contents\n\n1. ChatGPT: Trip ideas\n2. Claude: Rome");
+    expect(markdown).toContain("# 2. Claude: Rome");
+    expect(markdown).toContain("## Claude");
+  });
+});
+
+describe("popup: uploaded files", () => {
+  beforeEach(() => {
+    conversation = {
+      success: true,
+      data: {
+        messages: [
+          {
+            ...MESSAGES[0],
+            content: "[Attachment: notes.txt](attachments/notes.txt)\n\nSum it up.",
+            attachmentPaths: ["attachments/notes.txt"],
+          },
+          { ...MESSAGES[1] },
+        ],
+        images: [
+          {
+            path: "attachments/notes.txt",
+            mimeType: "text/plain",
+            base64: btoa("my notes"),
+            sizeBytes: 8,
+          },
+        ],
+      },
+    };
+  });
+
+  it("saves a PDF with them as a ZIP of the PDF and an attachments/ folder", async () => {
+    await openPopup();
+    await openExportScreen();
+
+    expect(byId("format-hint-text").textContent).toBe(
+      `${en["popup.formatHint.pdf"]} ${en["popup.formatHint.zipFiles"]}`,
+    );
+
+    byId<HTMLButtonElement>("selector-export").click();
+
+    await vi.waitFor(() => {
+      expect(sentMessages("DOWNLOAD_START")).toHaveLength(1);
+    });
+
+    const download = sentMessages("DOWNLOAD_START")[0];
+    const files = await unzipText(download.content as string);
+    const folder = (download.filename as string).replace(/\.zip$/, "");
+
+    expect(download.filename).toMatch(/\.zip$/);
+    expect(files.get(`${folder}/${folder}.pdf`)).toBe("%PDF-1.7");
+    expect(files.get(`${folder}/attachments/notes.txt`)).toBe("my notes");
+  });
+
+  it("leaves them out when their message isn't selected", async () => {
+    await openPopup();
+    await openExportScreen();
+
+    rowCheckbox(0).click();
+    expect(byId("format-hint-text").textContent).toBe(en["popup.formatHint.pdf"]);
+
+    byId<HTMLButtonElement>("selector-export").click();
+
+    await vi.waitFor(() => {
+      expect(sentMessages("DOWNLOAD_START")).toHaveLength(1);
+    });
+
+    expect(sentMessages("DOWNLOAD_START")[0].filename).toMatch(/\.pdf$/);
+  });
+});
+
+describe("popup: cloud copy", () => {
+  it("says why the copy to the cloud failed, though the download started", async () => {
+    downloadReply = {
+      success: true,
+      data: { downloadId: 1, cloudErrors: ["Drime Cloud didn't accept the token."] },
+    };
+
+    await openPopup();
+    await openExportScreen();
+    byId<HTMLButtonElement>("selector-export").click();
+
+    await vi.waitFor(() => {
+      expect(byId("toast-text").textContent).toBe("Drime Cloud didn't accept the token.");
+    });
+    expect(byId("toast").dataset.tone).toBe("error");
+  });
+});
+
+describe("popup: Gemini pictures", () => {
+  const GEMINI_TAB = {
+    id: 9,
+    url: "https://gemini.google.com/app/e87b6c6ac16404a5",
+    title: "Trip ideas - Google Gemini",
+  };
+
+  beforeEach(() => {
+    activeTab = { ...GEMINI_TAB };
+    syncStore = { downloadImagesLocally: true };
+    conversation = {
+      success: true,
+      data: {
+        messages: [
+          { ...MESSAGES[0], content: "[Image attachment could not be downloaded]\n\nWhat is this?" },
+          { ...MESSAGES[1] },
+        ],
+        images: [],
+      },
+    };
+  });
+
+  it("says where to allow Google's image server when a picture failed", async () => {
+    await openPopup();
+    await openExportScreen();
+
+    await vi.waitFor(() => {
+      expect(byId("toast-text").textContent).toBe(
+        en["popup.geminiImagesHint"].replace("{{setting}}", en["options.images.title"]),
+      );
+    });
+  });
+
+  it("says nothing once it's allowed", async () => {
+    googleImagesAllowed = true;
+
+    await openPopup();
+    await openExportScreen();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(byId("toast-text").textContent).not.toBe(
+      en["popup.geminiImagesHint"].replace("{{setting}}", en["options.images.title"]),
+    );
   });
 });

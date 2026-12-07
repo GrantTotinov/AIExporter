@@ -20,6 +20,7 @@ import {
 import type { NotionBlock } from "./notion-blocks.ts";
 import { initI18n, t } from "./i18n.ts";
 import { decodeBase64, copyToArrayBuffer, encodeBlobBase64 } from "./zip.ts";
+import { uploadToCloudDestinations } from "./cloud-destinations.ts";
 import { asciiFileName, isSafeFileName } from "./file-names.ts";
 import {
   downloadByLink,
@@ -63,6 +64,7 @@ import {
   type BackupFormat,
   type BackupStatus,
 } from "./auto-backup.ts";
+import { RELEASE_NOTES, WHATS_NEW_OFF_KEY } from "./release-notes.ts";
 import {
   UPDATE_CHECK_INTERVAL_MS,
   UPDATE_NOTICE_KEY,
@@ -411,7 +413,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         pendingDownloadTabIds.set(downloadId, message.tabId);
       }
 
-      sendResponse({ success: true, data: { downloadId } });
+      // Saved to the cloud storage the person connected, too
+      const cloudErrors = await uploadToCloudDestinations({
+        name: message.filename.split(/[\\/]/).pop() ?? message.filename,
+        mimeType: message.mimeType,
+        bytes: decodeBase64(message.content),
+      }).catch((error: unknown) => [
+        error instanceof Error ? error.message : String(error),
+      ]);
+
+      sendResponse({
+        success: true,
+        data: { downloadId, ...(cloudErrors.length > 0 ? { cloudErrors } : {}) },
+      });
     } catch (error) {
       if (objectUrl) {
         revokeDownloadUrl(objectUrl);
@@ -1401,7 +1415,32 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
     .catch((error) => {
       devError("AI Exporter: could not record the update", error);
     });
+
+  void openWhatsNew(runningVersion).catch((error) => {
+    devError("AI Exporter: could not show what's new", error);
+  });
 });
+
+/*
+ * After an update, a small window with the version's release notes
+ * (release-notes.ts), unless the person turned it off there. A tab
+ * where there are no windows (Firefox for Android).
+ */
+async function openWhatsNew(version: string): Promise<void> {
+  const stored = await chrome.storage.local.get(WHATS_NEW_OFF_KEY);
+
+  if (!RELEASE_NOTES[version] || stored[WHATS_NEW_OFF_KEY] === true) {
+    return;
+  }
+
+  const url = chrome.runtime.getURL("whats-new.html");
+
+  if (chrome.windows?.create) {
+    await chrome.windows.create({ url, type: "popup", width: 600, height: 640 });
+  } else {
+    await chrome.tabs.create({ url });
+  }
+}
 
 /*
  * Every start of the background - in Chrome, every time the
@@ -2083,4 +2122,78 @@ chrome.storage.onChanged.addListener((changes, area) => {
  */
 scheduleBackup().catch((error) => {
   devError("AI Exporter: couldn't schedule the backup", error);
+});
+
+/*
+ * ---------------------------------------------------------
+ * ATTACHMENTS THE CHAT PAGE CAN'T READ
+ * ---------------------------------------------------------
+ *
+ * Gemini's uploaded pictures need the person's Google session,
+ * and their host doesn't let the chat page read them with it; the
+ * extension can, once the person allowed AI Exporter to reach
+ * that host (an optional permission, asked for from the popup or
+ * the settings). Only Google's image hosts - the ones
+ * isGeminiImageUrl in gemini-conversation.ts accepts, written out
+ * again here since background.js and content.js share no module -
+ * and only up to the 8 MB a picture may have in an export.
+ */
+const ATTACHMENT_HOST_RE = /^lh\d+\.googleusercontent\.com$/;
+const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+
+export async function fetchAttachmentInBackground(
+  value: unknown,
+): Promise<{ base64: string; mimeType: string; sizeBytes: number }> {
+  let url: URL;
+
+  try {
+    url = new URL(typeof value === "string" ? value : "");
+  } catch {
+    throw new Error("Invalid attachment address.");
+  }
+
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !ATTACHMENT_HOST_RE.test(url.hostname)
+  ) {
+    throw new Error("Invalid attachment address.");
+  }
+
+  if (!(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))) {
+    throw new Error("AI Exporter isn't allowed to reach this host.");
+  }
+
+  const response = await fetch(url, { method: "GET", credentials: "include" });
+
+  if (!response.ok) {
+    throw new Error(`Download failed: ${response.status}`);
+  }
+
+  const blob = await response.blob();
+
+  if (blob.size === 0 || blob.size > MAX_ATTACHMENT_BYTES) {
+    throw new Error("The file is empty or larger than the 8 MB export limit.");
+  }
+
+  return {
+    base64: await encodeBlobBase64(blob),
+    mimeType: response.headers.get("content-type") ?? blob.type,
+    sizeBytes: blob.size,
+  };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type !== "FETCH_ATTACHMENT" || !isOwnExtensionSender(sender)) {
+    return false;
+  }
+
+  fetchAttachmentInBackground(message.url).then(
+    (data) => sendResponse({ success: true, data }),
+    (error) => sendResponse({ success: false, error: errorText(error) }),
+  );
+
+  return true;
 });

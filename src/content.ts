@@ -56,6 +56,13 @@ import {
   type GeminiPageTokens,
 } from "./gemini-conversation.ts";
 import {
+  MAX_ATTACHMENT_BYTES,
+  bytesToBase64,
+  fetchAttachment,
+  uniqueAttachmentName,
+  type FetchedAttachment,
+} from "./attachment-fetcher.ts";
+import {
   parseChatGptConversationList,
   parseChatGptProjectList,
   type ConversationListPage,
@@ -868,14 +875,82 @@ function getApiMessageTime(message: ApiMessage): number {
  * message holding the picture (multimodal_text with an
  * image_asset_pointer), filled in when the generation - which runs
  * on its own, after the turn - is done, and often no reply text at
- * all.
+ * all. A tool message can also show the pages of a PDF the person
+ * uploaded, as ChatGPT read it ("sediment://<hash>#file_<the PDF's
+ * id>#p_0.<hash>.jpg", from a real chat): not a picture ChatGPT made,
+ * and asking for that file id gets the PDF, not a picture.
  */
 function isImageToolMessage(message: ApiMessage): boolean {
   return (
     message.author?.role === "tool" &&
     !message.metadata?.is_visually_hidden_from_conversation &&
-    getApiMessageImageParts(message).length > 0
+    getApiMessageImageParts(message).some(
+      (part) =>
+        !(
+          typeof part.asset_pointer === "string" &&
+          /#file[_-][A-Za-z0-9_-]+#p_\d+\./i.test(part.asset_pointer)
+        ),
+    )
   );
+}
+
+/*
+ * A Deep research report. Deep research is an app now (from a real
+ * chat): its tool message (api_tool.call_tool) keeps the app's state
+ * as a JSON string, metadata.chatgpt_sdk.widget_state, which, once
+ * the research is done, holds the report as a whole message,
+ * report_message: Markdown with "【56†L144-L152】" citations in its
+ * metadata. The report takes the tool message's place, as the reply
+ * of its turn; null for any other message.
+ */
+function deepResearchReport(message: ApiMessage): ApiMessage | null {
+  const sdk = message.metadata?.chatgpt_sdk;
+
+  if (
+    message.author?.role !== "tool" ||
+    !isRecord(sdk) ||
+    typeof sdk.widget_state !== "string" ||
+    !sdk.widget_state.includes('"report_message"')
+  ) {
+    return null;
+  }
+
+  let report: unknown;
+
+  try {
+    report = (JSON.parse(sdk.widget_state) as Record<string, unknown>)
+      ?.report_message;
+  } catch {
+    return null;
+  }
+
+  if (
+    !isRecord(report) ||
+    !isRecord(report.content) ||
+    !Array.isArray(report.content.parts)
+  ) {
+    return null;
+  }
+
+  const metadata = isRecord(report.metadata) ? report.metadata : {};
+
+  return {
+    ...message,
+    author: { role: "assistant" },
+    content: { content_type: "text", parts: report.content.parts },
+    end_turn: true,
+    create_time:
+      typeof report.create_time === "number"
+        ? report.create_time
+        : message.create_time,
+    metadata: {
+      ...message.metadata,
+      chatgpt_sdk: undefined,
+      citations: metadata.citations,
+      content_references: metadata.content_references,
+      resolved_model_slug: metadata.resolved_model_slug,
+    },
+  };
 }
 
 /*
@@ -1155,8 +1230,37 @@ function isExportableApiMessage(
     !message.metadata?.is_visually_hidden_from_conversation &&
     (role === "user" || message.end_turn === true) &&
     (Boolean(extractApiMessageText(message)) ||
+      chatGptUploadedFiles(message).length > 0 ||
       (downloadImagesLocally && getApiMessageImageParts(message).length > 0))
   );
+}
+
+/*
+ * Files the person uploaded with a message (a PDF, a Word file,
+ * pasted text saved as a file...): its metadata.attachments, with
+ * the file's id and name. Pictures are left out: they come as image
+ * parts of the message too.
+ */
+function chatGptUploadedFiles(
+  message: ApiMessage,
+): { id: string; name: string }[] {
+  const attachments = message.metadata?.attachments;
+
+  if (message.author?.role !== "user" || !Array.isArray(attachments)) {
+    return [];
+  }
+
+  return attachments.flatMap((item: unknown) => {
+    if (!isRecord(item) || typeof item.name !== "string" || !item.name.trim()) {
+      return [];
+    }
+
+    const mimeType = typeof item.mime_type === "string" ? item.mime_type : "";
+
+    return mimeType.toLowerCase().startsWith("image/")
+      ? []
+      : [{ id: typeof item.id === "string" ? item.id : "", name: item.name.trim() }];
+  });
 }
 
 /*
@@ -1389,11 +1493,51 @@ async function extractApiMessageContent(
   limitImageRequests: <T>(action: () => Promise<T>) => Promise<T>,
   reserveImageIndex: () => number,
   addDownloadedImageBytes: (sizeBytes: number) => void,
-): Promise<{ content: string; imagePaths: string[] }> {
+  saveUploadedFile: (file: {
+    id: string;
+    name: string;
+  }) => Promise<ExportImageFile | null>,
+): Promise<{
+  content: string;
+  imagePaths: string[];
+  attachmentPaths: string[];
+}> {
+  // Started before anything is awaited, so the files' names follow
+  // the conversation's order (see saveUploadedFile).
+  const uploadedFiles = chatGptUploadedFiles(message).map((file) => ({
+    name: file.name,
+    saved: downloadImagesLocally ? saveUploadedFile(file) : null,
+  }));
+  const fileLines: string[] = [];
+  const attachmentPaths: string[] = [];
+
+  // Awaited only after the image parts have started, which number
+  // the pictures in conversation order too.
+  const renderUploadedFiles = async (): Promise<void> => {
+    for (const file of uploadedFiles) {
+      const saved = await file.saved;
+
+      if (saved) {
+        attachmentPaths.push(saved.path);
+        fileLines.push(
+          `[Attachment: ${saved.path.slice("attachments/".length)}](${saved.path})`,
+        );
+      } else {
+        fileLines.push(`[Attachment: ${file.name}]`);
+      }
+    }
+  };
+
   const parts = message.content?.parts;
 
   if (!Array.isArray(parts)) {
-    return { content: "", imagePaths: [] };
+    await renderUploadedFiles();
+
+    return {
+      content: fileLines.join("\n\n"),
+      imagePaths: [],
+      attachmentPaths,
+    };
   }
 
   let imageNumber = 0;
@@ -1483,9 +1627,14 @@ async function extractApiMessageContent(
     }),
   );
 
+  await renderUploadedFiles();
+
   return {
-    content: renderedParts.filter(Boolean).join("\n").trim(),
+    content: [...fileLines, renderedParts.filter(Boolean).join("\n").trim()]
+      .filter(Boolean)
+      .join("\n\n"),
     imagePaths: [...new Set(imagePaths)],
+    attachmentPaths,
   };
 }
 
@@ -1684,6 +1833,7 @@ function fetchImageFile(
   reference: ApiImageReference | null,
   imageUrl: string | null,
   conversationId: string,
+  anyFile = false,
 ): Promise<{
   base64: string;
   fileName: string;
@@ -1774,6 +1924,7 @@ function fetchImageFile(
           ? { fileId: reference.fileId, scheme: reference.scheme }
           : {}),
         ...(imageUrl ? { imageUrl } : {}),
+        ...(anyFile ? { anyFile: true } : {}),
       },
       "*",
     );
@@ -1930,7 +2081,8 @@ async function loadEntireConversation(
 
     devLog("AI Exporter: API page contains", messages.length, "raw messages");
 
-    for (const message of messages) {
+    for (const pageMessage of messages) {
+      const message = deepResearchReport(pageMessage) ?? pageMessage;
       const id = message.id;
 
       if (!id) {
@@ -2063,6 +2215,57 @@ async function loadEntireConversation(
     downloadedImageBytes += sizeBytes;
   };
 
+  /*
+   * An uploaded file, saved as "attachments/report.pdf" (see
+   * Message.attachmentPaths); null when it couldn't be downloaded,
+   * and the message keeps the file's name instead. The name is
+   * taken when the download starts, in conversation order.
+   */
+  const attachmentNames = new Set<string>();
+  const uploadedFileCache = new Map<string, Promise<ExportImageFile | null>>();
+
+  const saveUploadedFile = (file: {
+    id: string;
+    name: string;
+  }): Promise<ExportImageFile | null> => {
+    const cached = uploadedFileCache.get(file.id);
+
+    if (cached) {
+      return cached;
+    }
+
+    const path = `attachments/${uniqueAttachmentName(file.name, attachmentNames)}`;
+    const pending = /^file[_-][A-Za-z0-9_-]{1,255}$/.test(file.id)
+      ? limitImageRequests(async (): Promise<ExportImageFile> => {
+          const downloaded = await fetchImageFile(
+            { fileId: file.id, scheme: "file-service" },
+            null,
+            conversationId,
+            true,
+          );
+
+          addDownloadedImageBytes(downloaded.sizeBytes);
+
+          return {
+            path,
+            mimeType: downloaded.mimeType,
+            base64: downloaded.base64,
+            sizeBytes: downloaded.sizeBytes,
+          };
+        }).catch((error: unknown) => {
+          devWarn("AI Exporter: failed to download an uploaded file", error);
+
+          return null;
+        })
+      : Promise.resolve(null);
+
+    if (file.id) {
+      uploadedFileCache.set(file.id, pending);
+    }
+
+    return pending;
+  };
+
   const convertedMessages = await Promise.all(
     messages.map(async (message, order): Promise<Message | null> => {
       const id = message.id;
@@ -2077,6 +2280,7 @@ async function loadEntireConversation(
         limitImageRequests,
         reserveImageIndex,
         addDownloadedImageBytes,
+        saveUploadedFile,
       );
 
       if (
@@ -2094,9 +2298,16 @@ async function loadEntireConversation(
         return {
           id,
           role,
-          content: extracted.content,
+          // An app the message calls - "[$deep-research](app://connector_openai_deep_research)" - by its name
+          content: extracted.content.replace(
+            /\[\$([\w-]+)\]\(app:\/\/[^)\s]*\)/g,
+            "$1",
+          ),
           order,
           imagePaths: extracted.imagePaths,
+          ...(extracted.attachmentPaths.length > 0
+            ? { attachmentPaths: extracted.attachmentPaths }
+            : {}),
           ...messageMetadata(time),
         };
       }
@@ -2169,9 +2380,14 @@ async function loadEntireConversation(
     result.push({ ...message, order: result.length });
   }
   const settledImages = await Promise.allSettled(imageFileCache.values());
-  const images = settledImages.flatMap((item) =>
-    item.status === "fulfilled" ? [item.value] : [],
-  );
+  const images = [
+    ...settledImages.flatMap((item) =>
+      item.status === "fulfilled" ? [item.value] : [],
+    ),
+    ...(await Promise.all(uploadedFileCache.values())).filter(
+      (file): file is ExportImageFile => file !== null,
+    ),
+  ];
 
   /*
    * -----------------------------------------------------
@@ -2298,20 +2514,7 @@ async function fetchClaudeConversation(
   throw new Error("Claude could not find this conversation.");
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  const chunkSize = 0x8000;
-  let binary = "";
-
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(
-      ...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)),
-    );
-  }
-
-  return btoa(binary);
-}
-
-async function downloadClaudeImage(
+async function downloadClaudeFile(
   path: string,
 ): Promise<{ base64: string; mimeType: string; sizeBytes: number }> {
   const url = new URL(path, window.location.origin);
@@ -2389,7 +2592,7 @@ async function loadClaudeConversation(
       const imageIndex = nextImageIndex++;
 
       pendingImage = limitImageRequests(async () => {
-        const downloaded = await downloadClaudeImage(image.url);
+        const downloaded = await downloadClaudeFile(image.url);
         const fileType = getImageFileType(image.fileName, downloaded.mimeType);
 
         if (!fileType) {
@@ -2419,6 +2622,73 @@ async function loadClaudeConversation(
     return pendingImage;
   };
 
+  /*
+   * An uploaded file, saved as "attachments/notes.txt" (see
+   * Message.attachmentPaths): a text file from its text, a PDF
+   * downloaded. null when it's too large or the download failed,
+   * and the message keeps the file's name instead. The name is
+   * taken before any download, so names don't depend on which
+   * download finishes first.
+   */
+  const attachmentNames = new Set<string>();
+  const attachmentFiles: Promise<ExportImageFile | null>[] = [];
+
+  const readAttachment = async (
+    path: string,
+    file: { name: string; text: string } | { name: string; url: string },
+  ): Promise<ExportImageFile | null> => {
+    if ("text" in file) {
+      const bytes = new TextEncoder().encode(file.text);
+
+      return bytes.length > MAX_ATTACHMENT_BYTES
+        ? null
+        : {
+            path,
+            mimeType: "text/plain",
+            base64: bytesToBase64(bytes),
+            sizeBytes: bytes.length,
+          };
+    }
+
+    try {
+      const downloaded = await limitImageRequests(() =>
+        downloadClaudeFile(file.url),
+      );
+
+      if (downloadedImageBytes + downloaded.sizeBytes > MAX_TOTAL_IMAGE_BYTES) {
+        throw new Error("The conversation's files exceed the 20 MB export limit.");
+      }
+
+      downloadedImageBytes += downloaded.sizeBytes;
+
+      return {
+        path,
+        mimeType:
+          downloaded.mimeType.split(";", 1)[0].trim() ||
+          "application/octet-stream",
+        base64: downloaded.base64,
+        sizeBytes: downloaded.sizeBytes,
+      };
+    } catch (error) {
+      devWarn("AI Exporter: failed to download a Claude file", error);
+
+      return null;
+    }
+  };
+
+  const getAttachment = (
+    file: { name: string; text: string } | { name: string; url: string },
+  ): Promise<ExportImageFile | null> => {
+    const pending = readAttachment(
+      `attachments/${uniqueAttachmentName(file.name, attachmentNames)}`,
+      file,
+    );
+
+    attachmentFiles.push(pending);
+
+    return pending;
+  };
+
   const convertedMessages = await Promise.all(
     exportMessages.map(
       async (message): Promise<Omit<Message, "order"> | null> => {
@@ -2426,9 +2696,28 @@ async function loadClaudeConversation(
 
         const renderedParts = await Promise.all(
           message.parts.map(
-            async (part): Promise<{ text: string; imagePath?: string }> => {
+            async (
+              part,
+            ): Promise<{
+              text: string;
+              imagePath?: string;
+              attachmentPath?: string;
+            }> => {
               if (part.kind === "text") {
                 return { text: part.text };
+              }
+
+              if (part.kind === "file") {
+                const file = downloadImagesLocally
+                  ? await getAttachment(part.file)
+                  : null;
+
+                return file
+                  ? {
+                      text: `[Attachment: ${file.path.slice("attachments/".length)}](${file.path})`,
+                      attachmentPath: file.path,
+                    }
+                  : { text: `[Attachment: ${part.file.name}]` };
               }
 
               // Like ChatGPT uploads: left out unless image bundling is on.
@@ -2477,6 +2766,13 @@ async function loadClaudeConversation(
                   ),
                 ),
               ],
+              ...(renderedParts.some((part) => part.attachmentPath)
+                ? {
+                    attachmentPaths: renderedParts.flatMap((part) =>
+                      part.attachmentPath ? [part.attachmentPath] : [],
+                    ),
+                  }
+                : {}),
               ...messageExtras(message),
             }
           : null;
@@ -2488,9 +2784,14 @@ async function loadClaudeConversation(
     .filter((message): message is Omit<Message, "order"> => message !== null)
     .map((message, order) => ({ ...message, order }));
   const settledImages = await Promise.allSettled(imageFileCache.values());
-  const images = settledImages.flatMap((item) =>
-    item.status === "fulfilled" ? [item.value] : [],
-  );
+  const images = [
+    ...settledImages.flatMap((item) =>
+      item.status === "fulfilled" ? [item.value] : [],
+    ),
+    ...(await Promise.all(attachmentFiles)).filter(
+      (file): file is ExportImageFile => file !== null,
+    ),
+  ];
 
   devLog("AI Exporter: Claude export complete", {
     conversationId,
@@ -2578,66 +2879,29 @@ async function fetchGeminiTokens(
   return tokens;
 }
 
-async function downloadGeminiImage(
-  url: string,
-): Promise<{ base64: string; mimeType: string; sizeBytes: number }> {
-  /*
-   * The request can carry the person's Google session, so
-   * images are only ever requested from Google's image hosts.
-   */
-  if (!isGeminiImageUrl(url)) {
-    throw new Error(
-      "Gemini returned an image URL outside Google's image hosts.",
+/*
+ * The request can carry the person's Google session, so images
+ * are only ever requested from Google's image hosts. Gemini's
+ * uploads need that session but don't let the chat page read
+ * them, so the background page (when the person allowed it) and
+ * the picture on screen are tried too - see attachment-fetcher.ts.
+ */
+function downloadGeminiImage(
+  image: GeminiImage & { url: string },
+): Promise<FetchedAttachment> {
+  const urls = [image.url, ...(image.alternates ?? [])].filter(isGeminiImageUrl);
+
+  if (urls.length === 0) {
+    return Promise.reject(
+      new Error("Gemini returned an image URL outside Google's image hosts."),
     );
   }
 
-  let response: Response | undefined;
-  let lastError: unknown;
-
-  /*
-   * First without cookies - an image URL from the conversation
-   * usually works on its own, and a request that needs no
-   * session is the better one to make - then with the person's
-   * Google session if that one is refused.
-   */
-  for (const credentials of ["omit", "include"] as const) {
-    try {
-      const attempt = await fetch(url, { method: "GET", credentials });
-
-      if (attempt.ok) {
-        response = attempt;
-        break;
-      }
-
-      lastError = new Error(
-        `Gemini image download failed: ${attempt.status} ${attempt.statusText}`,
-      );
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  if (!response) {
-    throw lastError instanceof Error
-      ? lastError
-      : new Error("Gemini image download failed.");
-  }
-
-  if (Number(response.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) {
-    throw new Error("The image is larger than the 8 MB export limit.");
-  }
-
-  const bytes = new Uint8Array(await response.arrayBuffer());
-
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) {
-    throw new Error("The image is empty or larger than the 8 MB export limit.");
-  }
-
-  return {
-    base64: bytesToBase64(bytes),
-    mimeType: response.headers.get("content-type") ?? "",
-    sizeBytes: bytes.byteLength,
-  };
+  return fetchAttachment(urls, {
+    withSession: true,
+    background: true,
+    fromPage: true,
+  });
 }
 
 async function loadGeminiConversation(
@@ -2779,7 +3043,7 @@ async function loadGeminiConversation(
       const imageIndex = nextImageIndex++;
 
       pendingImage = limitImageRequests(async () => {
-        const downloaded = await downloadGeminiImage(image.url);
+        const downloaded = await downloadGeminiImage(image);
         const fileType = getImageFileType(image.fileName, downloaded.mimeType);
 
         if (!fileType) {
@@ -2827,14 +3091,14 @@ async function loadGeminiConversation(
               }
 
               const number = ++imageNumber;
-              const { url, fileName } = part.image;
+              const { url } = part.image;
 
               if (!url) {
                 return { text: "[Image attachment could not be downloaded]" };
               }
 
               try {
-                const imageFile = await getImageFile({ url, fileName });
+                const imageFile = await getImageFile({ ...part.image, url });
 
                 return {
                   text: `![Image ${number}](${imageFile.path})`,

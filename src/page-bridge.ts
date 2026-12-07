@@ -171,6 +171,8 @@
     fileId?: string;
     scheme?: "file-service" | "sediment";
     imageUrl?: string;
+    /* An uploaded file of any type (a PDF, a Word file...), not only a picture */
+    anyFile?: boolean;
   };
 
   /*
@@ -403,6 +405,7 @@
     url: string,
     headers: Headers,
     preferredFileName?: string,
+    anyFile = false,
   ): Promise<{
     base64: string;
     fileName: string;
@@ -456,17 +459,21 @@
       declaredMimeType === "application/octet-stream" ||
       declaredMimeType === "application/binary";
 
-    if (!mimeIsSupported && !mimeCanUseFilename) {
+    if (!anyFile && !mimeIsSupported && !mimeCanUseFilename) {
       throw new Error("ChatGPT returned a non-image attachment.");
     }
 
-    const mimeType = mimeIsSupported
-      ? declaredMimeType === "image/jpg"
-        ? "image/jpeg"
-        : declaredMimeType
-      : extension
-        ? extensionToMime[extension]
-        : undefined;
+    const mimeType = anyFile
+      ? /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(declaredMimeType)
+        ? declaredMimeType
+        : "application/octet-stream"
+      : mimeIsSupported
+        ? declaredMimeType === "image/jpg"
+          ? "image/jpeg"
+          : declaredMimeType
+        : extension
+          ? extensionToMime[extension]
+          : undefined;
 
     if (!mimeType) {
       throw new Error("ChatGPT returned an unsupported image type.");
@@ -811,7 +818,12 @@
 
         if (directImageUrl) {
           try {
-            downloadedImage = await downloadImage(directImageUrl, headers);
+            downloadedImage = await downloadImage(
+              directImageUrl,
+              headers,
+              undefined,
+              request.anyFile === true,
+            );
           } catch (error) {
             lastDownloadError = error;
             devWarn("AI Exporter bridge: direct image download failed");
@@ -867,6 +879,7 @@
                 downloadUrl,
                 headers,
                 typeof data.file_name === "string" ? data.file_name : undefined,
+                request.anyFile === true,
               );
 
               break;

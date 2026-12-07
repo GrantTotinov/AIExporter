@@ -63,6 +63,8 @@ export interface ClaudeFile {
   thumbnail_url?: string | null;
   preview_asset?: ClaudeFileAsset | null;
   thumbnail_asset?: ClaudeFileAsset | null;
+  /* An uploaded PDF ("document"): file_variant "original" is the file as uploaded */
+  document_asset?: (ClaudeFileAsset & { file_variant?: string | null }) | null;
 }
 
 export interface ClaudeAttachment {
@@ -109,7 +111,15 @@ export interface ClaudeImage {
 
 export type ClaudeMessagePart =
   | { kind: "text"; text: string }
-  | { kind: "image"; image: ClaudeImage };
+  | { kind: "image"; image: ClaudeImage }
+  /*
+   * An uploaded file: a text file whole, or a PDF by its claude.ai
+   * API path (see getFileParts)
+   */
+  | {
+      kind: "file";
+      file: { name: string; text: string } | { name: string; url: string };
+    };
 
 export interface ClaudeExportMessage {
   id: string;
@@ -372,6 +382,12 @@ interface ClaudeArtifact {
   type: string;
   language: string;
   content: string;
+  /*
+   * Where in `content` each cited passage ends, with its pages: a
+   * Research report's md_citations (see withCitationNotes). Dropped
+   * by an edit, after which the places no longer match.
+   */
+  citations?: Record<string, unknown>[];
 }
 
 const ARTIFACT_COMMANDS = new Set(["create", "update", "rewrite"]);
@@ -433,6 +449,10 @@ function applyArtifactCommand(
     }
   } else {
     artifact.content = stringValue(input.content) ?? "";
+
+    if (Array.isArray(input.md_citations)) {
+      artifact.citations = input.md_citations.filter(isRecord);
+    }
   }
 
   artifacts.set(input.id, artifact);
@@ -751,19 +771,65 @@ function getContentParts(
     }
 
     const artifact = artifacts.get(part.id);
-    const text = artifact ? renderArtifact(artifact) : "";
+    const text = artifact
+      ? renderArtifact(withCitationNotes(artifact, sources, titles))
+      : "";
 
     return text ? [{ kind: "text", text }] : [];
   });
 }
 
 /*
+ * Research answers with a report: a Markdown artifact whose
+ * md_citations (from a real chat) each give where the cited
+ * passage ends (end_index, in the report) and its pages under
+ * `sources` ({title, url}). They become notes there, like a text
+ * block's citations, one per page.
+ */
+function withCitationNotes(
+  artifact: ClaudeArtifact,
+  sources: ReplySources,
+  titles: Map<string, string>,
+): ClaudeArtifact {
+  if (!artifact.citations?.length) {
+    return artifact;
+  }
+
+  const citations = artifact.citations.flatMap((citation) => {
+    const pages = Array.isArray(citation.sources)
+      ? citation.sources.filter(isRecord)
+      : [];
+
+    return (pages.length > 0 ? pages : [citation]).map((page) => ({
+      end_index: citation.end_index,
+      url: page.url,
+      title: page.title,
+    }));
+  });
+
+  return {
+    ...artifact,
+    content: textWithNotes(
+      { type: "text", text: artifact.content, citations },
+      sources,
+      titles,
+    ),
+  };
+}
+
+/*
  * Uploaded images become image parts, which content.ts
  * downloads when image bundling is on, like ChatGPT uploads.
- * Pasted text is kept in full (see claudePastedText). Other files
- * are listed by name: their extracted text can run to whole
- * books, so it isn't inlined.
+ * Pasted text is kept in full (see claudePastedText). An uploaded
+ * text file becomes a file part with its whole text, which can run
+ * to whole books, so it isn't inlined: content.ts saves it as a
+ * file beside the document, and so is an uploaded PDF, which
+ * Claude keeps as uploaded. Other files (Word files among them)
+ * are listed by name.
  */
+const TEXT_FILE_RE =
+  /\.(?:txt|text|md|markdown|csv|tsv|json|jsonl|xml|ya?ml|toml|ini|cfg|conf|log|html?|css|s[ac]ss|[cm]?[jt]sx?|py|ipynb|java|kt|swift|go|rs|rb|php|pl|lua|r|c|h|cc|cpp|hpp|cs|fs|scala|dart|sh|bash|zsh|ps1|bat|sql|tex|bib|srt|vtt|diff|patch)$/i;
+
 function getFileParts(message: ClaudeChatMessage): ClaudeMessagePart[] {
   const files =
     Array.isArray(message.files_v2) && message.files_v2.length > 0
@@ -781,7 +847,18 @@ function getFileParts(message: ClaudeChatMessage): ClaudeMessagePart[] {
     const fileName = stringValue(file.file_name)?.trim() || "file";
 
     if (file.file_kind !== "image") {
-      parts.push({ kind: "text", text: `[Attachment: ${fileName}]` });
+      const original =
+        file.file_kind === "document" &&
+        isRecord(file.document_asset) &&
+        file.document_asset.file_variant === "original"
+          ? stringValue(file.document_asset.url)
+          : undefined;
+
+      parts.push(
+        original
+          ? { kind: "file", file: { name: fileName, url: original } }
+          : { kind: "text", text: `[Attachment: ${fileName}]` },
+      );
       continue;
     }
 
@@ -801,11 +878,20 @@ function getFileParts(message: ClaudeChatMessage): ClaudeMessagePart[] {
     if (isRecord(attachment)) {
       const fileName =
         stringValue(attachment.file_name)?.trim() || "pasted text";
+      const pasted = claudePastedText(attachment);
+      const text = stringValue(attachment.extracted_content) ?? "";
 
-      parts.push({
-        kind: "text",
-        text: claudePastedText(attachment) || `[Attachment: ${fileName}]`,
-      });
+      // An uploaded text file comes with its whole text, which
+      // content.ts saves as the file itself when files are bundled.
+      // A PDF's or Word file's text isn't the file, so those keep
+      // their name only.
+      parts.push(
+        pasted
+          ? { kind: "text", text: pasted }
+          : text.trim() && TEXT_FILE_RE.test(fileName)
+            ? { kind: "file", file: { name: fileName, text } }
+            : { kind: "text", text: `[Attachment: ${fileName}]` },
+      );
     }
   }
 

@@ -46,6 +46,12 @@ export interface Message {
   content: string;
   order: number;
   imagePaths?: string[];
+  /*
+   * The files the person uploaded, saved under "attachments/" in
+   * the ZIP beside the document and linked from the message (see
+   * content.ts); they travel with the pictures.
+   */
+  attachmentPaths?: string[];
   /* The reasoning a reply's model showed before answering (Markdown). */
   thinking?: string;
   /* The web pages a reply drew on, numbered as its notes cite them. */
@@ -56,6 +62,49 @@ export interface Message {
    */
   time?: number;
   model?: string;
+  /*
+   * In a collection - chats from several sites in one file (see
+   * collection.ts) - the chat the message is from, one object per
+   * chat: each chat opens with a heading, and its messages are
+   * named the way its own site names them.
+   */
+  chat?: CollectionChat;
+}
+
+export interface CollectionChat {
+  title: string;
+  url: string | undefined;
+  addedAt: number;
+}
+
+/* A collection's chats, in the order their messages come */
+export function collectionChats(
+  messages: { chat?: CollectionChat }[],
+): CollectionChat[] {
+  const chats: CollectionChat[] = [];
+
+  for (const { chat } of messages) {
+    if (chat && chat !== chats[chats.length - 1]) {
+      chats.push(chat);
+    }
+  }
+
+  return chats;
+}
+
+/* "ChatGPT: Trip to Japan" */
+export function chatLabel(chat: CollectionChat): string {
+  const site = getChatSite(chat.url);
+  const title = stripChatSiteSuffix(chat.title).trim();
+
+  return (
+    [
+      site ? CHAT_SITE_NAMES[site] : "",
+      SITE_ONLY_TITLE.test(title) ? "" : title,
+    ]
+      .filter(Boolean)
+      .join(": ") || "Chat"
+  );
 }
 
 /* The settings that decide what of each message goes into the file */
@@ -375,28 +424,49 @@ export async function buildMarkdownFromMessages(
   source: MarkdownSource,
 ): Promise<string> {
   const settings = await loadSettings();
-  const site = getChatSite(source.tabUrl);
   const now = new Date();
   const properties = source.properties && settings.markdownProperties;
   const noteStyle = source.notes ?? "footnotes";
   const exported = applyContentSettings(messages, settings);
+  const chats = collectionChats(exported);
   let noteOffset = 0;
 
-  const header = properties
-    ? buildFrontMatter(
-        exported,
-        source,
-        settings.includeTimestamp ? now : null,
-      )
-    : settings.includeTimestamp
-      ? `_Exported ${now.toLocaleString()}_\n\n`
-      : "";
+  const header =
+    (properties
+      ? buildFrontMatter(
+          exported,
+          source,
+          settings.includeTimestamp ? now : null,
+        )
+      : settings.includeTimestamp
+        ? `_Exported ${now.toLocaleString()}_\n\n`
+        : "") +
+    // A collection lists its chats first
+    (chats.length > 0
+      ? `## Contents\n\n${chats
+          .map((chat, index) => `${index + 1}. ${chatLabel(chat)}`)
+          .join("\n")}\n\n`
+      : "");
 
   return (
     header +
     exported
-      .map((message) => {
+      .map((message, index) => {
         const isReply = message.role === "assistant";
+        // A collection's messages each come from their own chat's site
+        const pageUrl = message.chat?.url ?? source.tabUrl;
+        const site = getChatSite(pageUrl);
+        const chat =
+          message.chat && message.chat !== exported[index - 1]?.chat
+            ? message.chat
+            : undefined;
+        // ...and each of its chats opens with a heading
+        const chatHeading = chat
+          ? `# ${chats.indexOf(chat) + 1}. ${chatLabel(chat)}\n\n` +
+            `*Added ${new Date(chat.addedAt).toLocaleDateString()}*` +
+            (chat.url ? ` · ${chat.url}` : "") +
+            "\n\n"
+          : "";
         const sources = message.sources ?? [];
         let content = isReply
           ? normalizeMathMarkdown(message.content, site)
@@ -430,7 +500,7 @@ export async function buildMarkdownFromMessages(
           .filter(Boolean)
           .join("\n\n");
 
-        const label = roleLabel(message.role, source.tabUrl);
+        const label = roleLabel(message.role, pageUrl);
 
         let heading: string;
 
@@ -447,7 +517,7 @@ export async function buildMarkdownFromMessages(
             break;
         }
 
-        return heading ? `${heading}\n\n${content}` : content;
+        return chatHeading + (heading ? `${heading}\n\n${content}` : content);
       })
       .join(SEPARATOR_TEXT[settings.messageSeparator])
   );
@@ -489,19 +559,25 @@ export function buildContentForFormat(
 }
 
 export function createExportZipBlob(
-  content: string,
+  content: string | Uint8Array,
   documentFilename: string,
   images: ExportImageFile[],
 ): Blob {
   const rootFolder = documentFilename.replace(/\.[^.]+$/, "");
-  const encoder = new TextEncoder();
   const entries = [
     { path: `${rootFolder}/`, bytes: new Uint8Array() },
     {
       path: `${rootFolder}/${documentFilename}`,
-      bytes: encoder.encode(content),
+      bytes:
+        typeof content === "string" ? new TextEncoder().encode(content) : content,
     },
-    { path: `${rootFolder}/images/`, bytes: new Uint8Array() },
+    // A folder for the pictures, and one for uploaded files if any
+    ...[
+      "images/",
+      ...(images.some((file) => file.path.startsWith("attachments/"))
+        ? ["attachments/"]
+        : []),
+    ].map((folder) => ({ path: `${rootFolder}/${folder}`, bytes: new Uint8Array() })),
     ...images.map((image) => ({
       path: `${rootFolder}/${image.path}`,
       bytes: decodeBase64(image.base64),

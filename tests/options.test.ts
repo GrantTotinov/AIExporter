@@ -38,6 +38,12 @@ const localSet = vi.fn(async (items: Record<string, unknown>) => {
   Object.assign(localStored, structuredClone(items));
 });
 
+const localRemove = vi.fn(async (keys: string | string[]) => {
+  for (const key of [keys].flat()) {
+    delete localStored[key];
+  }
+});
+
 let githubStatus: { connected: boolean; login?: string } = { connected: false };
 let githubRepos: { full_name: string; private: boolean }[] = [];
 /* What the person answers when the browser asks to allow GitHub */
@@ -69,6 +75,11 @@ const sendMessage = vi.fn(async (message: { type: string }) => {
 });
 
 const permissionsRequest = vi.fn(async () => allowGithub);
+/* The optional hosts the person has allowed so far */
+let grantedOrigins: string[] = [];
+const permissionsContains = vi.fn(async ({ origins }: { origins: string[] }) =>
+  origins.every((origin) => grantedOrigins.includes(origin)),
+);
 const tabsCreate = vi.fn();
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -91,7 +102,7 @@ async function loadOptionsPage(initial: Partial<Settings> = {}): Promise<void> {
   vi.stubGlobal("chrome", {
     storage: {
       sync: { get: storageGet, set: storageSet },
-      local: { get: localGet, set: localSet },
+      local: { get: localGet, set: localSet, remove: localRemove },
       onChanged: { addListener: vi.fn() },
     },
     runtime: {
@@ -99,7 +110,7 @@ async function loadOptionsPage(initial: Partial<Settings> = {}): Promise<void> {
       sendMessage,
       onMessage: { addListener: vi.fn() },
     },
-    permissions: { request: permissionsRequest },
+    permissions: { request: permissionsRequest, contains: permissionsContains },
     tabs: { create: tabsCreate },
     commands: { getAll: vi.fn(async () => commandShortcuts) },
     i18n: { getUILanguage: () => "en-US" },
@@ -135,6 +146,7 @@ beforeEach(() => {
   githubStatus = { connected: false };
   githubRepos = [];
   allowGithub = true;
+  grantedOrigins = [];
   commandShortcuts = [];
   vi.useFakeTimers();
 });
@@ -868,5 +880,131 @@ describe("options page", () => {
     for (const key of keys) {
       expect(en).toHaveProperty([key]);
     }
+  });
+});
+
+describe("options page: Google's image server (Gemini pictures)", () => {
+  const GOOGLE = "https://*.googleusercontent.com/*";
+
+  it("offers to allow it only while pictures are included and it isn't allowed", async () => {
+    await loadOptionsPage({ downloadImagesLocally: false });
+
+    expect(byId("googleImagesAccess").hidden).toBe(true);
+
+    byId<HTMLInputElement>("downloadImagesLocally").click();
+    await vi.waitFor(() => {
+      expect(byId("googleImagesAccess").hidden).toBe(false);
+    });
+
+    permissionsRequest.mockImplementationOnce(async () => {
+      grantedOrigins.push(GOOGLE);
+      return true;
+    });
+    byId<HTMLButtonElement>("googleImagesAccessButton").click();
+
+    expect(permissionsRequest).toHaveBeenCalledWith({ origins: [GOOGLE] });
+    await vi.waitFor(() => {
+      expect(byId("googleImagesAccess").hidden).toBe(true);
+    });
+  });
+
+  it("stays offered when the person says no", async () => {
+    await loadOptionsPage({ downloadImagesLocally: true });
+    await vi.waitFor(() => {
+      expect(byId("googleImagesAccess").hidden).toBe(false);
+    });
+
+    permissionsRequest.mockImplementationOnce(async () => false);
+    byId<HTMLButtonElement>("googleImagesAccessButton").click();
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(byId("googleImagesAccess").hidden).toBe(false);
+  });
+});
+
+describe("options page: Drime Cloud", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) =>
+      (init.headers as Record<string, string>).Authorization === "Bearer good-token"
+        ? new Response(JSON.stringify({ user: { email: "me@example.com" }, status: "success" }))
+        : new Response(JSON.stringify({ message: "Unauthenticated." }), { status: 401 }),
+    );
+  });
+
+  async function loadWithFetch(): Promise<void> {
+    await loadOptionsPage();
+    vi.stubGlobal("fetch", fetchMock);
+  }
+
+  it("connects with a pasted token after the hosts are allowed, and disconnects", async () => {
+    await loadWithFetch();
+
+    expect(byId("drime-status").textContent).toBe(en["options.notion.statusDisconnected"]);
+    expect(byId("drime-key").hidden).toBe(false);
+
+    byId<HTMLInputElement>("drime-token").value = "  good-token ";
+    byId<HTMLButtonElement>("drime-token-save").click();
+
+    expect(permissionsRequest).toHaveBeenCalledWith({
+      origins: ["https://app.drime.cloud/*", "https://*.r2.cloudflarestorage.com/*"],
+    });
+    await vi.waitFor(() => {
+      expect(byId("drime-status").textContent).toBe("Connected as me@example.com");
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://app.drime.cloud/api/v1/users/me",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(localStored).toMatchObject({ drimeToken: "good-token", drimeAccount: "me@example.com" });
+    expect(byId<HTMLInputElement>("drime-token").value).toBe("");
+    expect(byId("drime-key").hidden).toBe(true);
+    expect(byId("drime-disconnect").hidden).toBe(false);
+
+    byId<HTMLButtonElement>("drime-disconnect").click();
+    await vi.waitFor(() => {
+      expect(byId("drime-status").textContent).toBe(en["options.notion.statusDisconnected"]);
+    });
+    expect(localStored.drimeToken).toBeUndefined();
+  });
+
+  it("keeps nothing when Drime turns the token down", async () => {
+    await loadWithFetch();
+
+    byId<HTMLInputElement>("drime-token").value = "bad-token";
+    byId<HTMLButtonElement>("drime-token-save").click();
+
+    await vi.waitFor(() => {
+      expect(byId("drime-key-error").hidden).toBe(false);
+    });
+    expect(byId("drime-key-error").textContent).toBe("Drime Cloud didn't accept the token.");
+    expect(localStored.drimeToken).toBeUndefined();
+    expect(byId<HTMLButtonElement>("drime-token-save").disabled).toBe(false);
+  });
+
+  it("asks Drime nothing when the hosts aren't allowed", async () => {
+    allowGithub = false;
+    await loadWithFetch();
+
+    byId<HTMLInputElement>("drime-token").value = "good-token";
+    byId<HTMLButtonElement>("drime-token-save").click();
+
+    await vi.waitFor(() => {
+      expect(byId("drime-key-error").textContent).toBe(en["options.drime.permissionDenied"]);
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(localStored.drimeToken).toBeUndefined();
+  });
+
+  it("shows who it's connected as when the page opens", async () => {
+    localStored = { drimeToken: "good-token", drimeAccount: "me@example.com" };
+    await loadWithFetch();
+
+    await vi.waitFor(() => {
+      expect(byId("drime-status").textContent).toBe("Connected as me@example.com");
+    });
+    expect(byId("drime-key").hidden).toBe(true);
   });
 });

@@ -72,6 +72,7 @@ const onStorageChangedListeners: Array<
 > = [];
 
 let runningVersion = "2.3.0";
+const windowsCreate = vi.fn(async () => ({}));
 
 /*
  * chrome.storage.local, kept in memory: the update flow reads
@@ -159,6 +160,7 @@ vi.stubGlobal("chrome", {
     getContexts: runtimeGetContexts,
     getPlatformInfo: vi.fn(async () => ({ os: "win" })),
     getManifest: () => ({ version: runningVersion }),
+    getURL: (path: string) => `chrome-extension://${runtimeId}/${path}`,
     reload: runtimeReload,
     requestUpdateCheck: runtimeRequestUpdateCheck,
   },
@@ -174,6 +176,9 @@ vi.stubGlobal("chrome", {
   },
   offscreen: {
     createDocument: offscreenCreateDocument,
+  },
+  windows: {
+    create: windowsCreate,
   },
   downloads: {
     download: downloadsDownload,
@@ -534,6 +539,75 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
 
       expect(response).toEqual({ success: false, error: "Download canceled" });
       expect(downloadsDownload).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("a copy to Drime Cloud (cloud-destinations.ts)", () => {
+    function serveDrime(storageStatus = 200): void {
+      fetchMock.mockReset().mockImplementation(async (url: string) => {
+        if (url === "https://app.drime.cloud/api/v1/s3/simple/presign") {
+          return new Response(
+            JSON.stringify({
+              url: "https://drimestorage.x.r2.cloudflarestorage.com/uploads/a/b?sig=1",
+              key: "uploads/a/b",
+            }),
+          );
+        }
+        if (url.startsWith("https://drimestorage.")) {
+          return new Response(null, { status: storageStatus });
+        }
+        if (url === "https://app.drime.cloud/api/v1/s3/entries") {
+          return new Response(JSON.stringify({ fileEntry: { id: 1 } }));
+        }
+        throw new Error(`unexpected ${url}`);
+      });
+    }
+
+    afterEach(() => {
+      fetchMock.mockReset().mockRejectedValue(new Error("network disabled in test"));
+    });
+
+    it("uploads the downloaded file, under its name, when Drime is connected", async () => {
+      localStorageItems = { drimeToken: "tok", drimeAccount: "me" };
+      serveDrime();
+
+      const response = await dispatchMessage(
+        validDownloadStartMessage({ filename: "chat.md" }),
+      );
+
+      expect(response).toEqual({ success: true, data: { downloadId: 1 } });
+      expect(downloadsDownload).toHaveBeenCalled();
+
+      const [presign, put, entry] = fetchMock.mock.calls;
+
+      expect(JSON.parse(presign[1].body)).toMatchObject({
+        filename: "chat.md",
+        mime: "text/markdown",
+        size: 11,
+      });
+      expect(new TextDecoder().decode(new Uint8Array(put[1].body))).toBe("hello world");
+      expect(JSON.parse(entry[1].body)).toMatchObject({ filename: "b", clientName: "chat.md" });
+    });
+
+    it("still downloads, and says why, when the upload fails", async () => {
+      localStorageItems = { drimeToken: "tok", drimeAccount: "me" };
+      serveDrime(403);
+
+      const response = await dispatchMessage(validDownloadStartMessage());
+
+      expect(response).toEqual({
+        success: true,
+        data: { downloadId: 1, cloudErrors: ["Drime Cloud: upload failed (403)"] },
+      });
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+    });
+
+    it("uploads nothing when Drime isn't connected", async () => {
+      serveDrime();
+
+      await dispatchMessage(validDownloadStartMessage());
+
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 
@@ -1435,6 +1509,42 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(localStorageItems.updateNotice).toBeUndefined();
+      expect(windowsCreate).not.toHaveBeenCalled();
+    });
+
+    it("opens What's new for a version with release notes", async () => {
+      runningVersion = "3.2.0";
+
+      emitInstalled({ reason: "update", previousVersion: "3.1.2" });
+
+      await vi.waitFor(() =>
+        expect(windowsCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            url: `chrome-extension://${runtimeId}/whats-new.html`,
+            type: "popup",
+          }),
+        ),
+      );
+    });
+
+    it("opens no What's new once it's turned off, or for a version without notes", async () => {
+      emitInstalled({ reason: "update", previousVersion: "2.2.0" });
+      await vi.waitFor(() =>
+        expect(localStorageItems.updateNotice).toBe("2.3.0"),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(windowsCreate).not.toHaveBeenCalled();
+
+      runningVersion = "3.2.0";
+      localStorageItems.whatsNewOff = true;
+      emitInstalled({ reason: "update", previousVersion: "3.1.2" });
+
+      await vi.waitFor(() =>
+        expect(localStorageItems.updateNotice).toBe("3.2.0"),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(windowsCreate).not.toHaveBeenCalled();
     });
   });
 
@@ -1983,5 +2093,64 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
       expect(response.data.error).toBe("Choose a GitHub repository for the backup.");
       expect(tabsQuery).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("background.ts: attachments the chat page can't read", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    githubAllowed = true;
+    await startBackground();
+  });
+
+  async function fetchAttachment(url: string): Promise<any> {
+    let response: any;
+
+    for (const listener of onMessageListeners) {
+      if (
+        listener(
+          { type: "FETCH_ATTACHMENT", url },
+          { id: runtimeId } as chrome.runtime.MessageSender,
+          (value) => {
+            response = value;
+          },
+        ) === true
+      ) {
+        await vi.waitFor(() => expect(response).toBeDefined());
+        return response;
+      }
+    }
+
+    return undefined;
+  }
+
+  it("downloads a Google image with the session once the host is allowed", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }),
+    );
+
+    const response = await fetchAttachment("https://lh3.googleusercontent.com/gg/cat");
+
+    expect(response).toEqual({
+      success: true,
+      data: { base64: "AQID", mimeType: "image/jpeg", sizeBytes: 3 },
+    });
+    expect(permissionsContains).toHaveBeenCalledWith({
+      origins: ["https://lh3.googleusercontent.com/*"],
+    });
+    expect(fetchMock.mock.calls[0][1]).toEqual({ method: "GET", credentials: "include" });
+  });
+
+  it("refuses any other host, and Google's without the permission", async () => {
+    expect((await fetchAttachment("https://evil.example/cat.png")).success).toBe(false);
+    expect((await fetchAttachment("https://docs.googleusercontent.com/x")).success).toBe(false);
+
+    githubAllowed = false;
+
+    expect(await fetchAttachment("https://lh3.googleusercontent.com/gg/cat")).toEqual({
+      success: false,
+      error: "AI Exporter isn't allowed to reach this host.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

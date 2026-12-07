@@ -26,7 +26,11 @@ import type { Settings } from "./settings.ts";
 import { CHAT_SITE_NAMES, getChatSite } from "./chat-sites.ts";
 import { highlightCode, languageLabel, type TokenKind } from "./code-highlight.ts";
 import {
+  citationTargets,
+  citeAnchorName,
+  linkCitations,
   parseInline,
+  SAFE_LINK_RE,
   tableHasHeader,
   type Block,
   type InlineRun,
@@ -45,6 +49,9 @@ import {
 } from "./export-document.ts";
 import {
   applyContentSettings,
+  chatLabel,
+  collectionChats,
+  type CollectionChat,
   type ExportImageFile,
   type Message,
 } from "./export-builders.ts";
@@ -56,8 +63,6 @@ import {
 
 export const DOCX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-const SAFE_LINK_RE = /^(?:https?:|mailto:)/i;
 
 /* A4, with 2 cm margins - in twentieths of a point ("twips") */
 const PAGE_WIDTH = 11906;
@@ -631,10 +636,30 @@ export async function buildDocxBlob(
   const body: string[] = [];
   /* The sources the message being written cites */
   let currentSources: MessageSource[] = [];
+  /* Its place, and the "[4] ..." lines it wrote itself (see citationTargets) */
+  let currentMessage = 0;
+  let currentTargets = new Set<number>();
+  const placedBookmarks = new Set<string>();
+
+  /* `content` marked as the spot `name` links jump to - once */
+  function bookmarked(name: string, content: string): string {
+    if (placedBookmarks.has(name)) {
+      return content;
+    }
+
+    placedBookmarks.add(name);
+    const id = placedBookmarks.size;
+
+    return (
+      `<w:bookmarkStart w:id="${id}" w:name="${name}"/>${content}` +
+      `<w:bookmarkEnd w:id="${id}"/>`
+    );
+  }
 
   /*
    * A note: "[1, 3]" raised like a footnote's number, each number
-   * a link to its source's page.
+   * a link to its entry in the reply's sources, where the page's
+   * own link is.
    */
   function noteXml(numbers: number[]): string {
     const raised: RunStyle = { superscript: true };
@@ -648,8 +673,8 @@ export async function buildDocxBlob(
       const source = currentSources[number - 1];
 
       parts.push(
-        source && SAFE_LINK_RE.test(source.url)
-          ? `<w:hyperlink r:id="${writer.hyperlink(source.url)}" w:history="1">` +
+        source
+          ? `<w:hyperlink w:anchor="${citeAnchorName(currentMessage, number)}" w:history="1">` +
               '<w:r><w:rPr><w:rStyle w:val="Hyperlink"/><w:u w:val="none"/><w:vertAlign w:val="superscript"/></w:rPr>' +
               `<w:t xml:space="preserve">${number}</w:t></w:r></w:hyperlink>`
           : textRun(String(number), raised),
@@ -700,6 +725,19 @@ export async function buildDocxBlob(
           code: run.code,
         };
 
+        // A written "[4]": a link to its line, or that line's start
+        if (run.anchor) {
+          return (
+            `<w:hyperlink w:anchor="${run.anchor}" w:history="1">` +
+            `<w:r><w:rPr><w:rStyle w:val="Hyperlink"/>${runProperties({ ...style, code: false }, run.text)}</w:rPr>` +
+            `<w:t xml:space="preserve">${xmlText(run.text)}</w:t></w:r></w:hyperlink>`
+          );
+        }
+
+        if (run.bookmark) {
+          return bookmarked(run.bookmark, textRun(run.text, style));
+        }
+
         if (run.link && SAFE_LINK_RE.test(run.link)) {
           const properties =
             '<w:rStyle w:val="Hyperlink"/>' +
@@ -742,7 +780,9 @@ export async function buildDocxBlob(
         current.push("<w:r><w:br/></w:r>");
       }
 
-      for (const run of parseInline(segment)) {
+      for (const run of linkCitations(parseInline(segment), currentTargets, (number) =>
+        citeAnchorName(currentMessage, number, true),
+      )) {
         if (run.math !== undefined && formulas[run.math]?.display) {
           flush();
           out.push(
@@ -935,7 +975,7 @@ export async function buildDocxBlob(
   /* The reply's sources, numbered as its notes cite them */
   function sourcesXml(sources: MessageSource[]): string[] {
     const numId = writer.orderedList();
-    const items = sources.map((source) => {
+    const items = sources.map((source, index) => {
       const label = sourceLabel(source);
       const host = sourceHost(source.url);
       const title = SAFE_LINK_RE.test(source.url)
@@ -943,10 +983,13 @@ export async function buildDocxBlob(
         : textRun(label);
 
       return paragraph(
-        title +
-          (host && host !== label
-            ? textRun(` · ${host}`, { color: "656D76" })
-            : ""),
+        bookmarked(
+          citeAnchorName(currentMessage, index + 1),
+          title +
+            (host && host !== label
+              ? textRun(` · ${host}`, { color: "656D76" })
+              : ""),
+        ),
         {
           style: "SourceItem",
           rtl: isRtlParagraph(label),
@@ -978,8 +1021,66 @@ export async function buildDocxBlob(
     );
   }
 
+  /*
+   * A collection lists its chats first, each a link to where it
+   * starts. Each chat then opens on a page of its own with its
+   * number and name - an entry in Word's navigation pane - the day
+   * it was added and its address.
+   */
+  const chats = collectionChats(conversation.messages);
+  const chatBookmark = (chat: CollectionChat): string =>
+    `chat_${chats.indexOf(chat) + 1}`;
+
+  if (chats.length > 0) {
+    const numId = writer.orderedList();
+
+    body.push(paragraph(textRun("Contents"), { style: "ThinkingLabel" }));
+
+    for (const chat of chats) {
+      body.push(
+        paragraph(
+          `<w:hyperlink w:anchor="${chatBookmark(chat)}" w:history="1">` +
+            '<w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr>' +
+            `<w:t xml:space="preserve">${xmlText(chatLabel(chat))}</w:t></w:r></w:hyperlink>`,
+          {
+            style: "SourceItem",
+            extra: `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr>`,
+          },
+        ),
+      );
+    }
+  }
+
   for (const [index, message] of conversation.messages.entries()) {
-    if (index > 0 && settings.messageSeparator === "rule") {
+    const chat =
+      message.chat && message.chat !== conversation.messages[index - 1]?.chat
+        ? message.chat
+        : undefined;
+
+    if (chat) {
+      const name = `${chats.indexOf(chat) + 1}. ${chatLabel(chat)}`;
+
+      body.push(
+        paragraph(bookmarked(chatBookmark(chat), textRun(name)), {
+          style: "Title",
+          extra: "<w:pageBreakBefore/>",
+          rtl: isRtlParagraph(name),
+          spacing: '<w:outlineLvl w:val="0"/>',
+        }),
+        paragraph(
+          textRun(`Added ${new Date(chat.addedAt).toLocaleDateString()}`),
+          { style: "Subtitle" },
+        ),
+      );
+
+      if (chat.url && SAFE_LINK_RE.test(chat.url)) {
+        body.push(
+          paragraph(runsXml([{ text: chat.url, link: chat.url }]), {
+            style: "Subtitle",
+          }),
+        );
+      }
+    } else if (index > 0 && settings.messageSeparator === "rule") {
       body.push(paragraph("", { style: "Rule" }));
     }
 
@@ -1000,6 +1101,8 @@ export async function buildDocxBlob(
     }
 
     currentSources = message.sources;
+    currentMessage = index;
+    currentTargets = citationTargets(message.blocks);
 
     if (message.thinking.length > 0) {
       body.push(...thinkingXml(message.thinking));

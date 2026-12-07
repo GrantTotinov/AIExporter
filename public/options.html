@@ -1993,6 +1993,10 @@
             <svg class="icon" aria-hidden="true"><use href="#i-notion" /></svg>
             <span data-i18n="options.notion.title">Notion</span>
           </a>
+          <a class="nav-link" href="#drime">
+            <svg class="icon" aria-hidden="true"><use href="#i-upload" /></svg>
+            <span data-i18n="options.drime.title">Drime Cloud</span>
+          </a>
         </nav>
       </div>
 
@@ -2841,6 +2845,19 @@
                   data-i18n="options.images.desc"
                 >
                   Save the pictures from the chat together with the text.
+                </p>
+                <p class="setting-desc" id="googleImagesAccess" hidden>
+                  <span data-i18n="options.images.googleAccess"
+                    >Pictures you uploaded to Gemini are on Google's image server, which AI Exporter needs your permission to read.</span
+                  >
+                  <button
+                    type="button"
+                    class="button button--quiet"
+                    id="googleImagesAccessButton"
+                    data-i18n="options.images.googleAccessButton"
+                  >
+                    Allow
+                  </button>
                 </p>
               </div>
             </div>
@@ -4041,6 +4058,120 @@
                 </button>
               </div>
               <p class="notion-key-error" id="notion-key-error" role="alert" hidden></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="drime" aria-labelledby="drime-title">
+          <header class="card-header">
+            <span class="card-icon" aria-hidden="true">
+              <svg class="icon"><use href="#i-upload" /></svg>
+            </span>
+            <div>
+              <h2
+                class="card-title"
+                id="drime-title"
+                data-i18n="options.drime.title"
+              >
+                Drime Cloud
+              </h2>
+              <p class="card-subtitle" data-i18n="options.drime.subtitle">
+                Keep a copy of every file you save in your Drime Cloud.
+              </p>
+            </div>
+          </header>
+
+          <div
+            class="setting"
+            data-help="options.drime.help"
+            data-tip="options.drime.tip"
+          >
+            <div class="setting-head">
+              <span class="setting-icon" aria-hidden="true">
+                <svg class="icon"><use href="#i-upload" /></svg>
+              </span>
+              <div class="setting-text">
+                <div class="setting-title-row">
+                  <span
+                    class="setting-title"
+                    data-i18n="options.drime.saveTitle"
+                    >Save files to Drime Cloud too</span
+                  >
+                  <button
+                    type="button"
+                    class="help-button"
+                    aria-label="What does this do?"
+                    data-i18n-aria-label="options.moreInfo"
+                  >
+                    ?
+                  </button>
+                </div>
+                <p class="setting-desc">
+                  <span class="status" id="drime-status" role="status"
+                    >Not connected</span
+                  >
+                </p>
+              </div>
+            </div>
+            <div class="setting-control">
+              <button
+                type="button"
+                class="button button--danger"
+                id="drime-disconnect"
+                data-i18n="options.notion.disconnect"
+                hidden
+              >
+                Disconnect
+              </button>
+            </div>
+
+            <div class="setting-extra notion-key" id="drime-key">
+              <p class="notion-key-intro" data-i18n="options.drime.keyIntro">
+                Connect with a Drime access token in two steps:
+              </p>
+              <ol class="notion-steps">
+                <li>
+                  <span data-i18n="options.drime.step1"
+                    >In Drime, open Account settings &gt; Developers and create
+                    an access token with write access.</span
+                  >
+                  <a
+                    href="https://app.drime.cloud/account-settings#developers"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-i18n="options.notion.step1Link"
+                    >Open the page</a
+                  >
+                </li>
+                <li data-i18n="options.drime.step2">
+                  Copy the token and paste it below.
+                </li>
+              </ol>
+              <div class="notion-key-row">
+                <label
+                  class="field-label"
+                  for="drime-token"
+                  data-i18n="options.drime.keyLabel"
+                  >Access token</label
+                >
+                <input
+                  type="password"
+                  class="text-input"
+                  id="drime-token"
+                  autocomplete="off"
+                  spellcheck="false"
+                  maxlength="500"
+                />
+                <button
+                  type="button"
+                  class="button button--primary"
+                  id="drime-token-save"
+                  data-i18n="options.notion.keyConnect"
+                >
+                  Connect
+                </button>
+              </div>
+              <p class="notion-key-error" id="drime-key-error" role="alert" hidden></p>
             </div>
           </div>
         </section>

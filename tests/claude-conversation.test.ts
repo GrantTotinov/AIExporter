@@ -56,7 +56,11 @@ function message(
 function texts(messages: ClaudeExportMessage[]): string[][] {
   return messages.map((exported) =>
     exported.parts.map((part) =>
-      part.kind === "text" ? part.text : `<image ${part.image.url}>`,
+      part.kind === "text"
+        ? part.text
+        : part.kind === "file"
+          ? `<file ${part.file.name}>`
+          : `<image ${part.image.url}>`,
     ),
   );
 }
@@ -373,6 +377,67 @@ describe("convertClaudeMessages", () => {
     ]);
   });
 
+  it("gives a Research report its sources, as notes where each cited passage ends", () => {
+    // From a real Research chat: the report is a Markdown artifact
+    // with md_citations; the research task itself isn't shown.
+    const report = "# Rome\n\nRome is old. It has many fountains.\n";
+    const answer = message("assistant", [
+      text("I'll research Rome."),
+      {
+        type: "tool_use",
+        name: "launch_extended_search_task",
+        input: { command: "Research Rome for the user." },
+      },
+      {
+        type: "tool_result",
+        name: "launch_extended_search_task",
+        content: [{ type: "text", text: '{"task_id":"wf-1"}' }],
+      },
+      text("Your report is ready."),
+      {
+        type: "tool_use",
+        name: "artifacts",
+        input: {
+          command: "create",
+          id: "compass_artifact_wf-1_text/markdown",
+          type: "text/markdown",
+          title: "Rome report",
+          content: report,
+          md_citations: [
+            {
+              start_index: 8,
+              end_index: report.indexOf(" It has"),
+              title: "rome",
+              url: "https://rome.example/",
+              sources: [{ title: "Rome, an old city", url: "https://rome.example/" }],
+            },
+            {
+              start_index: 22,
+              end_index: report.indexOf("\n", 22),
+              title: "fountains",
+              url: "https://fountains.example/",
+              sources: [
+                { title: "Fountains of Rome", url: "https://fountains.example/" },
+                { title: "Rome, an old city", url: "https://rome.example/" },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const [exported] = convertClaudeMessages([answer]);
+    const content = texts([exported])[0].join("\n\n");
+
+    expect(bracketNotes(content, exported.sources ?? [])).toBe(
+      "I'll research Rome.\n\nYour report is ready.\n\n**Artifact: Rome report**\n\n" +
+        "# Rome\n\nRome is old.[1] It has many fountains.[2][1]",
+    );
+    expect(exported.sources).toEqual([
+      { title: "Rome, an old city", url: "https://rome.example/" },
+      { title: "Fountains of Rome", url: "https://fountains.example/" },
+    ]);
+  });
+
   it("reads the API's citation shape too, a note at the end of each block", () => {
     const answer = message("assistant", [
       {
@@ -454,6 +519,68 @@ describe("convertClaudeMessages", () => {
       { kind: "text", text: "[Attachment: pasted text]" },
       { kind: "text", text: "What's in these?" },
     ]);
+  });
+
+  it("makes an uploaded PDF a file part by its original document, and lists a Word file by name", () => {
+    // From a dump of a real chat: "files", a PDF as "document" with
+    // its original, a Word file as "blob" with no address at all.
+    const question = message("human", [text("Check these.")], {
+      files: [
+        {
+          file_kind: "document",
+          file_uuid: "129fdc89-a41e-45f8-87fd-35976975608b",
+          file_name: "1791194345531.pdf",
+          thumbnail_asset: { url: `/api/${ORG_ID}/files/129fdc89/thumbnail` },
+          document_asset: {
+            url: `/api/${ORG_ID}/files/129fdc89/document_pdf`,
+            file_variant: "original",
+          },
+        },
+        {
+          file_kind: "document",
+          file_uuid: "f3",
+          file_name: "slides.pptx",
+          document_asset: { url: `/api/${ORG_ID}/files/f3/document_pdf`, file_variant: "converted" },
+        },
+        { file_kind: "blob", file_uuid: "f4", file_name: "New_CV.docx" },
+      ] as never,
+    });
+
+    expect(convertClaudeMessages([question])[0].parts).toEqual([
+      {
+        kind: "file",
+        file: { name: "1791194345531.pdf", url: `/api/${ORG_ID}/files/129fdc89/document_pdf` },
+      },
+      { kind: "text", text: "[Attachment: slides.pptx]" },
+      { kind: "text", text: "[Attachment: New_CV.docx]" },
+      { kind: "text", text: "Check these." },
+    ]);
+  });
+
+  it("drops a report's citations once it is edited, where they no longer fit", () => {
+    const report = "Rome is old. Paris is big.";
+    const artifact = (input: Record<string, unknown>) => ({
+      type: "tool_use",
+      name: "artifacts",
+      input: { id: "compass_artifact_wf-2_text/markdown", type: "text/markdown", title: "Cities", ...input },
+    });
+    const research = message("assistant", [
+      artifact({
+        command: "create",
+        content: report,
+        md_citations: [{ end_index: 12, sources: [{ title: "Rome", url: "https://rome.example/" }] }],
+      }),
+    ]);
+    const edit = message("assistant", [
+      artifact({ command: "update", old_str: "Rome is old.", new_str: "Rome is very, very old." }),
+    ]);
+    const [first, second] = convertClaudeMessages([research, edit]);
+
+    expect(bracketNotes(texts([first])[0][0], first.sources ?? [])).toBe(
+      "**Artifact: Cities**\n\nRome is old.[1] Paris is big.",
+    );
+    expect(texts([second])[0][0]).toBe("**Artifact: Cities**\n\nRome is very, very old. Paris is big.");
+    expect(second.sources ?? []).toEqual([]);
   });
 
   it("keeps pasted text in full, as a code block", () => {

@@ -50,6 +50,8 @@ import {
 export interface GeminiImage {
   /* Google image-host URL of the image; null if none was given. */
   url: string | null;
+  /* Other addresses of the same upload, tried when `url` fails */
+  alternates?: string[];
   fileName: string;
 }
 
@@ -642,9 +644,20 @@ function getPromptParts(
     const mimeType = stringValue(file[11]) ?? "";
 
     if (file[1] === 1 || mimeType.startsWith("image/")) {
+      // Its own address first, then the download and thumbnail ones
+      const [imageUrl = null, ...alternates] = [
+        ...new Set(
+          [file[3], at(file, 7, 1), at(file, 7, 0)].filter(isGeminiImageUrl),
+        ),
+      ];
+
       parts.push({
         kind: "image",
-        image: { url: isGeminiImageUrl(file[3]) ? file[3] : null, fileName },
+        image: {
+          url: imageUrl,
+          ...(alternates.length > 0 ? { alternates } : {}),
+          fileName,
+        },
       });
     } else {
       parts.push({ kind: "text", text: `[Attachment: ${fileName}]` });
