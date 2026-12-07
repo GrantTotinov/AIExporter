@@ -557,6 +557,32 @@ describe("convertClaudeMessages", () => {
     ]);
   });
 
+  it("drops a report's citations once it is edited, where they no longer fit", () => {
+    const report = "Rome is old. Paris is big.";
+    const artifact = (input: Record<string, unknown>) => ({
+      type: "tool_use",
+      name: "artifacts",
+      input: { id: "compass_artifact_wf-2_text/markdown", type: "text/markdown", title: "Cities", ...input },
+    });
+    const research = message("assistant", [
+      artifact({
+        command: "create",
+        content: report,
+        md_citations: [{ end_index: 12, sources: [{ title: "Rome", url: "https://rome.example/" }] }],
+      }),
+    ]);
+    const edit = message("assistant", [
+      artifact({ command: "update", old_str: "Rome is old.", new_str: "Rome is very, very old." }),
+    ]);
+    const [first, second] = convertClaudeMessages([research, edit]);
+
+    expect(bracketNotes(texts([first])[0][0], first.sources ?? [])).toBe(
+      "**Artifact: Cities**\n\nRome is old.[1] Paris is big.",
+    );
+    expect(texts([second])[0][0]).toBe("**Artifact: Cities**\n\nRome is very, very old. Paris is big.");
+    expect(second.sources ?? []).toEqual([]);
+  });
+
   it("keeps pasted text in full, as a code block", () => {
     const question = message("human", [text("Why?")], {
       attachments: [

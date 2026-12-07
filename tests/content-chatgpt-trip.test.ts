@@ -250,6 +250,32 @@ describe("ChatGPT conversation with UI components", () => {
       expect(messages.some((message: any) => message.content.includes("could not be downloaded"))).toBe(false);
     });
 
+    it("downloads a file sent again in a later message once, and names a file with no id", async () => {
+      answerWith = () => {
+        const page = withUploads() as any;
+        const later = page.messages.filter((message: any) => message.author.role === "user")[1];
+
+        later.metadata.attachments = [
+          { id: "file_00000000446c81f4ad046c852f848d06", name: "Trip plan.pdf", mime_type: "application/pdf" },
+          { name: "no id.txt", mime_type: "text/plain" },
+          { id: "../../backend-api/me", name: "odd id.txt", mime_type: "text/plain" },
+        ];
+
+        return page;
+      };
+
+      const { messages, images, downloads } = await load(true);
+      const later = messages.filter((message: any) => message.role === "user")[1];
+
+      expect(later.content).toMatch(
+        /^\[Attachment: Trip_plan\.pdf\]\(attachments\/Trip_plan\.pdf\)\n\n\[Attachment: no id\.txt\]\n\n\[Attachment: odd id\.txt\]\n\n/,
+      );
+      expect(later.attachmentPaths).toEqual(["attachments/Trip_plan.pdf"]);
+      expect(downloads.filter((download: string) => download.includes("446c81f4"))).toHaveLength(1);
+      expect(downloads.some((download: string) => download.includes("backend-api"))).toBe(false);
+      expect(images.filter((file: any) => file.path === "attachments/Trip_plan.pdf")).toHaveLength(1);
+    });
+
     it("exports a message that is only a file", async () => {
       answerWith = () => {
         const page = withUploads() as any;
@@ -265,6 +291,110 @@ describe("ChatGPT conversation with UI components", () => {
         role: "user",
         content: "[Attachment: Trip plan.pdf]\n\n[Attachment: Budget.docx]",
       });
+    });
+  });
+
+  /*
+   * Deep research is an app (from a real chat): the question calls
+   * it with "[$deep-research](app://...)", and its tool message keeps
+   * the app's state as a JSON string, the finished report inside as
+   * report_message, with "【n†Lx-Ly】" citations.
+   */
+  describe("Deep research", () => {
+    const REPORT = "# Rome report\n\nRome is old【3†L1-L2】.\n";
+
+    function withDeepResearch(widgetState: string): () => unknown {
+      return () => {
+        const page = structuredClone(fixture.page);
+        const tool = page.messages.find(
+          (message: any) => message.author.role === "tool" && message.content.content_type === "multimodal_text",
+        );
+        const question = page.messages.find(
+          (message: any) =>
+            message.author.role === "user" &&
+            message.metadata.turn_exchange_id === tool.metadata.turn_exchange_id,
+        );
+
+        question.content.parts = ["[$deep-research](app://connector_openai_deep_research) How old is Rome?"];
+        tool.author = { role: "tool", name: "api_tool.call_tool" };
+        tool.content = { content_type: "code", language: "json", text: '{"session_id":"s1"}' };
+        tool.metadata.chatgpt_sdk = { resource_name: "Deep Research App_start", widget_state: widgetState };
+
+        return page;
+      };
+    }
+
+    it("exports the finished report as the answer, its citations as notes", async () => {
+      answerWith = withDeepResearch(
+        JSON.stringify({
+          status: "completed",
+          report_message: {
+            id: "report-1",
+            author: { role: "assistant" },
+            create_time: 1796670937.39,
+            content: { content_type: "text", parts: [REPORT] },
+            end_turn: true,
+            metadata: {
+              resolved_model_slug: "deep-research-mini",
+              citations: [
+                {
+                  start_ix: REPORT.indexOf("【"),
+                  end_ix: REPORT.indexOf("】") + 1,
+                  citation_format_type: "tether_v4",
+                  metadata: { type: "webpage", title: "Rome", url: "https://rome.example/", extra: { cited_message_idx: 3 } },
+                },
+              ],
+            },
+          },
+        }),
+      );
+
+      const { messages } = await load(false);
+
+      expect(messages).toHaveLength(14);
+      expect(messages[12]).toMatchObject({ role: "user", content: "deep-research How old is Rome?" });
+      expect(messages[13]).toMatchObject({
+        role: "assistant",
+        content: `# Rome report\n\nRome is old${NOTE([1])}.`,
+        sources: [{ title: "Rome", url: "https://rome.example/" }],
+      });
+    });
+
+    it("finds the report in the whole tree too", async () => {
+      answerWith = () => {
+        const conversation = structuredClone(fixture.conversation);
+        const tool = conversation.mapping["5db3c00b-a4b5-4d36-b4e2-b6f23e9dd5f9"].message;
+
+        tool.author = { role: "tool", name: "api_tool.call_tool" };
+        tool.content = { content_type: "code", language: "json", text: "{}" };
+        tool.metadata.chatgpt_sdk = {
+          widget_state: JSON.stringify({
+            report_message: { content: { content_type: "text", parts: ["# Fuji report\n\nDone."] }, metadata: {} },
+          }),
+        };
+
+        return conversation;
+      };
+
+      const { messages } = await load(true);
+
+      expect(messages).toHaveLength(14);
+      expect(messages[13]).toMatchObject({ role: "assistant", content: "# Fuji report\n\nDone." });
+    });
+
+    it("leaves the answer out while the research is still running, or when its state can't be read", async () => {
+      for (const state of [
+        JSON.stringify({ status: "researching", plan: { steps: [] } }),
+        '{"report_message": {"content": ',
+        JSON.stringify({ report_message: { content: { parts: "not a list" } } }),
+      ]) {
+        answerWith = withDeepResearch(state);
+
+        const { messages } = await load(false);
+
+        expect(messages).toHaveLength(13);
+        expect(messages[12]).toMatchObject({ role: "user", content: "deep-research How old is Rome?" });
+      }
     });
   });
 

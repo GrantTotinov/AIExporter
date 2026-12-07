@@ -439,6 +439,35 @@ describe("content.ts on claude.ai", () => {
     expect(requestedPaths().some((path) => path.includes("/files/"))).toBe(false);
   });
 
+  it("keeps only the name of a PDF over the 8 MB limit", async () => {
+    const PDF_ID = "329fdc89-a41e-45f8-87fd-35976975608b";
+    const data = conversation();
+
+    (data.chat_messages[0] as { files_v2?: unknown }).files_v2 = [
+      {
+        file_kind: "document",
+        file_uuid: PDF_ID,
+        file_name: "book.pdf",
+        document_asset: { url: `/api/${ORG_ID}/files/${PDF_ID}/document_pdf`, file_variant: "original" },
+      },
+    ];
+    serveClaudeApi(
+      {
+        [`/api/${ORG_ID}/files/${PDF_ID}/document_pdf`]: () =>
+          new Response("%PDF", {
+            headers: { "content-type": "application/pdf", "content-length": String(9 * 1024 * 1024) },
+          }),
+      },
+      data,
+    );
+
+    const response = await loadConversation(true);
+
+    expect(response.data.messages[0].content).toBe("[Attachment: book.pdf]\n\nWhat's in this picture?");
+    expect(response.data.messages[0].attachmentPaths).toBeUndefined();
+    expect(response.data.images).toEqual([]);
+  });
+
   it("leaves images out when image bundling is off", async () => {
     serveClaudeApi();
 

@@ -895,6 +895,65 @@ function isImageToolMessage(message: ApiMessage): boolean {
 }
 
 /*
+ * A Deep research report. Deep research is an app now (from a real
+ * chat): its tool message (api_tool.call_tool) keeps the app's state
+ * as a JSON string, metadata.chatgpt_sdk.widget_state, which, once
+ * the research is done, holds the report as a whole message,
+ * report_message: Markdown with "【56†L144-L152】" citations in its
+ * metadata. The report takes the tool message's place, as the reply
+ * of its turn; null for any other message.
+ */
+function deepResearchReport(message: ApiMessage): ApiMessage | null {
+  const sdk = message.metadata?.chatgpt_sdk;
+
+  if (
+    message.author?.role !== "tool" ||
+    !isRecord(sdk) ||
+    typeof sdk.widget_state !== "string" ||
+    !sdk.widget_state.includes('"report_message"')
+  ) {
+    return null;
+  }
+
+  let report: unknown;
+
+  try {
+    report = (JSON.parse(sdk.widget_state) as Record<string, unknown>)
+      ?.report_message;
+  } catch {
+    return null;
+  }
+
+  if (
+    !isRecord(report) ||
+    !isRecord(report.content) ||
+    !Array.isArray(report.content.parts)
+  ) {
+    return null;
+  }
+
+  const metadata = isRecord(report.metadata) ? report.metadata : {};
+
+  return {
+    ...message,
+    author: { role: "assistant" },
+    content: { content_type: "text", parts: report.content.parts },
+    end_turn: true,
+    create_time:
+      typeof report.create_time === "number"
+        ? report.create_time
+        : message.create_time,
+    metadata: {
+      ...message.metadata,
+      chatgpt_sdk: undefined,
+      citations: metadata.citations,
+      content_references: metadata.content_references,
+      resolved_model_slug: metadata.resolved_model_slug,
+    },
+  };
+}
+
+/*
  * The branch on screen: current_node, its parent, and so on up to
  * where the conversation starts - tool messages included - oldest
  * first. Only messages the pages hold are followed, so it stops
@@ -2022,7 +2081,8 @@ async function loadEntireConversation(
 
     devLog("AI Exporter: API page contains", messages.length, "raw messages");
 
-    for (const message of messages) {
+    for (const pageMessage of messages) {
+      const message = deepResearchReport(pageMessage) ?? pageMessage;
       const id = message.id;
 
       if (!id) {
@@ -2238,7 +2298,11 @@ async function loadEntireConversation(
         return {
           id,
           role,
-          content: extracted.content,
+          // An app the message calls - "[$deep-research](app://connector_openai_deep_research)" - by its name
+          content: extracted.content.replace(
+            /\[\$([\w-]+)\]\(app:\/\/[^)\s]*\)/g,
+            "$1",
+          ),
           order,
           imagePaths: extracted.imagePaths,
           ...(extracted.attachmentPaths.length > 0
