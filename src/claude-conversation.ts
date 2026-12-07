@@ -109,7 +109,9 @@ export interface ClaudeImage {
 
 export type ClaudeMessagePart =
   | { kind: "text"; text: string }
-  | { kind: "image"; image: ClaudeImage };
+  | { kind: "image"; image: ClaudeImage }
+  /* An uploaded text file, whole (see getFileParts) */
+  | { kind: "file"; file: { name: string; text: string } };
 
 export interface ClaudeExportMessage {
   id: string;
@@ -760,10 +762,14 @@ function getContentParts(
 /*
  * Uploaded images become image parts, which content.ts
  * downloads when image bundling is on, like ChatGPT uploads.
- * Pasted text is kept in full (see claudePastedText). Other files
- * are listed by name: their extracted text can run to whole
- * books, so it isn't inlined.
+ * Pasted text is kept in full (see claudePastedText). An uploaded
+ * text file becomes a file part with its whole text, which can run
+ * to whole books, so it isn't inlined: content.ts saves it as a
+ * file beside the document. Other files are listed by name.
  */
+const TEXT_FILE_RE =
+  /\.(?:txt|text|md|markdown|csv|tsv|json|jsonl|xml|ya?ml|toml|ini|cfg|conf|log|html?|css|s[ac]ss|[cm]?[jt]sx?|py|ipynb|java|kt|swift|go|rs|rb|php|pl|lua|r|c|h|cc|cpp|hpp|cs|fs|scala|dart|sh|bash|zsh|ps1|bat|sql|tex|bib|srt|vtt|diff|patch)$/i;
+
 function getFileParts(message: ClaudeChatMessage): ClaudeMessagePart[] {
   const files =
     Array.isArray(message.files_v2) && message.files_v2.length > 0
@@ -801,11 +807,20 @@ function getFileParts(message: ClaudeChatMessage): ClaudeMessagePart[] {
     if (isRecord(attachment)) {
       const fileName =
         stringValue(attachment.file_name)?.trim() || "pasted text";
+      const pasted = claudePastedText(attachment);
+      const text = stringValue(attachment.extracted_content) ?? "";
 
-      parts.push({
-        kind: "text",
-        text: claudePastedText(attachment) || `[Attachment: ${fileName}]`,
-      });
+      // An uploaded text file comes with its whole text, which
+      // content.ts saves as the file itself when files are bundled.
+      // A PDF's or Word file's text isn't the file, so those keep
+      // their name only.
+      parts.push(
+        pasted
+          ? { kind: "text", text: pasted }
+          : text.trim() && TEXT_FILE_RE.test(fileName)
+            ? { kind: "file", file: { name: fileName, text } }
+            : { kind: "text", text: `[Attachment: ${fileName}]` },
+      );
     }
   }
 

@@ -339,6 +339,45 @@ describe("content.ts on claude.ai", () => {
     expect(imageCall?.[1]).toMatchObject({ credentials: "include" });
   });
 
+  it("saves an uploaded text file whole under attachments/ and links to it", async () => {
+    const data = conversation();
+
+    data.chat_messages[0].attachments = [
+      { file_name: "my notes (v2).txt", extracted_content: "line 1\nline 2 \u00e9" },
+      { file_name: "my notes (v2).txt", extracted_content: "other" },
+      { file_name: "book.pdf", extracted_content: "Chapter 1" },
+    ] as never;
+    serveClaudeApi({}, data);
+
+    const response = await loadConversation(true);
+    const files = response.data.images.filter((file: { path: string }) =>
+      file.path.startsWith("attachments/"),
+    );
+
+    expect(response.data.messages[0].content).toContain(
+      "[Attachment: my_notes_v2_.txt](attachments/my_notes_v2_.txt)\n\n" +
+        "[Attachment: my_notes_v2_-2.txt](attachments/my_notes_v2_-2.txt)\n\n" +
+        "[Attachment: book.pdf]",
+    );
+    expect(response.data.messages[0].attachmentPaths).toEqual([
+      "attachments/my_notes_v2_.txt",
+      "attachments/my_notes_v2_-2.txt",
+    ]);
+    expect(files.map((file: { path: string }) => file.path)).toEqual([
+      "attachments/my_notes_v2_.txt",
+      "attachments/my_notes_v2_-2.txt",
+    ]);
+    expect(new TextDecoder().decode(Uint8Array.from(atob(files[0].base64), (c) => c.charCodeAt(0)))).toBe(
+      "line 1\nline 2 \u00e9",
+    );
+
+    // Without bundling, only the names
+    const plain = await loadConversation(false);
+
+    expect(plain.data.messages[0].content).toContain("[Attachment: my notes (v2).txt]");
+    expect(plain.data.messages[0].attachmentPaths).toBeUndefined();
+  });
+
   it("leaves images out when image bundling is off", async () => {
     serveClaudeApi();
 

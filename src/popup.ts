@@ -1492,8 +1492,12 @@ async function restoreExportFormat(): Promise<void> {
 }
 
 function getSelectedImageFiles(messages: Message[]): ExportImageFile[] {
+  // With the files the messages link to (see Message.attachmentPaths)
   const selectedPaths = new Set(
-    messages.flatMap((message) => message.imagePaths ?? []),
+    messages.flatMap((message) => [
+      ...(message.imagePaths ?? []),
+      ...(message.attachmentPaths ?? []),
+    ]),
   );
   const filesByPath = new Map(
     currentImages.map((image) => [image.path, image]),
@@ -1601,10 +1605,12 @@ selectorExportButton.addEventListener("click", async () => {
        * separate images/ folder to bundle into a ZIP the way the
        * other formats do - the download always stands alone.
        */
+      const files = getSelectedImageFiles(chosen);
+
       blob = await buildDocumentBlob(
         format,
         chosen,
-        getSelectedImageFiles(chosen),
+        files,
         settings,
         currentTabTitle,
         currentTabUrl,
@@ -1619,6 +1625,20 @@ selectorExportButton.addEventListener("click", async () => {
           settings.fileNameTemplate,
           now,
         );
+      } else {
+        ({ blob, filename: downloadFilename } = await withAttachments(
+          blob,
+          downloadFilename,
+          files,
+          () =>
+            buildFilename(
+              currentTabTitle,
+              currentTabUrl,
+              "zip",
+              settings.fileNameTemplate,
+              now,
+            ),
+        ));
       }
     } else {
       const markdown = await buildMarkdownFromMessages(chosen, {
@@ -1682,6 +1702,33 @@ selectorExportButton.addEventListener("click", async () => {
     setBusy(false);
   }
 });
+
+/*
+ * A document whose messages link to uploaded files comes as a ZIP:
+ * the document, and the files in an attachments/ folder beside it,
+ * where its links point.
+ */
+async function withAttachments(
+  blob: Blob,
+  filename: string,
+  files: ExportImageFile[],
+  zipFilename: () => string,
+): Promise<{ blob: Blob; filename: string }> {
+  const attachments = files.filter((file) =>
+    file.path.startsWith("attachments/"),
+  );
+
+  return attachments.length === 0
+    ? { blob, filename }
+    : {
+        blob: createExportZipBlob(
+          new Uint8Array(await blob.arrayBuffer()),
+          filename,
+          attachments,
+        ),
+        filename: zipFilename(),
+      };
+}
 
 /* Hands the file to background.ts to download (see the note above) */
 async function startDownload(
@@ -1898,6 +1945,18 @@ collectionExportButton.addEventListener("click", async () => {
         COLLECTION_FILE_TITLE,
         undefined,
       );
+      ({ blob, filename: downloadFilename } = await withAttachments(
+        blob,
+        filename,
+        images,
+        () =>
+          buildFilename(
+            COLLECTION_FILE_TITLE,
+            undefined,
+            "zip",
+            settings.fileNameTemplate,
+          ),
+      ));
     }
 
     await startDownload(

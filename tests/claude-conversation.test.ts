@@ -56,7 +56,11 @@ function message(
 function texts(messages: ClaudeExportMessage[]): string[][] {
   return messages.map((exported) =>
     exported.parts.map((part) =>
-      part.kind === "text" ? part.text : `<image ${part.image.url}>`,
+      part.kind === "text"
+        ? part.text
+        : part.kind === "file"
+          ? `<file ${part.file.name}>`
+          : `<image ${part.image.url}>`,
     ),
   );
 }

@@ -46,6 +46,12 @@ export interface Message {
   content: string;
   order: number;
   imagePaths?: string[];
+  /*
+   * The files the person uploaded, saved under "attachments/" in
+   * the ZIP beside the document and linked from the message (see
+   * content.ts); they travel with the pictures.
+   */
+  attachmentPaths?: string[];
   /* The reasoning a reply's model showed before answering (Markdown). */
   thinking?: string;
   /* The web pages a reply drew on, numbered as its notes cite them. */
@@ -553,19 +559,25 @@ export function buildContentForFormat(
 }
 
 export function createExportZipBlob(
-  content: string,
+  content: string | Uint8Array,
   documentFilename: string,
   images: ExportImageFile[],
 ): Blob {
   const rootFolder = documentFilename.replace(/\.[^.]+$/, "");
-  const encoder = new TextEncoder();
   const entries = [
     { path: `${rootFolder}/`, bytes: new Uint8Array() },
     {
       path: `${rootFolder}/${documentFilename}`,
-      bytes: encoder.encode(content),
+      bytes:
+        typeof content === "string" ? new TextEncoder().encode(content) : content,
     },
-    { path: `${rootFolder}/images/`, bytes: new Uint8Array() },
+    // A folder for the pictures, and one for uploaded files if any
+    ...[
+      "images/",
+      ...(images.some((file) => file.path.startsWith("attachments/"))
+        ? ["attachments/"]
+        : []),
+    ].map((folder) => ({ path: `${rootFolder}/${folder}`, bytes: new Uint8Array() })),
     ...images.map((image) => ({
       path: `${rootFolder}/${image.path}`,
       bytes: decodeBase64(image.base64),

@@ -132,13 +132,16 @@ export function collectionDocument(items: CollectionItem[]): {
 
   items.forEach((item, itemIndex) => {
     const rename = (path: string) =>
-      path.replace(/^images\//, `images/${itemIndex + 1}-`);
+      path.replace(/^(images|attachments)\//, `$1/${itemIndex + 1}-`);
     const chat = { title: item.title, url: item.url, addedAt: item.addedAt };
 
     for (const message of item.messages) {
       let content = message.content;
 
-      for (const path of message.imagePaths ?? []) {
+      for (const path of [
+        ...(message.imagePaths ?? []),
+        ...(message.attachmentPaths ?? []),
+      ]) {
         content = content.split(`](${path})`).join(`](${rename(path)})`);
       }
 
@@ -149,6 +152,9 @@ export function collectionDocument(items: CollectionItem[]): {
         content,
         ...(message.imagePaths
           ? { imagePaths: message.imagePaths.map(rename) }
+          : {}),
+        ...(message.attachmentPaths
+          ? { attachmentPaths: message.attachmentPaths.map(rename) }
           : {}),
         chat,
       });

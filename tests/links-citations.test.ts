@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Message } from "../src/export-builders";
+import { createExportZipBlob, type Message } from "../src/export-builders";
 import { buildDocxBlob } from "../src/docx-export";
 import { buildPdfBlob } from "../src/pdf-export";
-import { parseInline } from "../src/markdown-parse";
+import { SAFE_LINK_RE, parseInline } from "../src/markdown-parse";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
 const SOURCE = { tabTitle: "Links - Gemini", tabUrl: "https://gemini.google.com/app/1" };
@@ -223,5 +223,51 @@ describe("PDF: citation numbers", () => {
     // [5] [6] [7] [1] in the first reply, [1] in the second
     expect(jumps).toHaveLength(5);
     expect(links).toContain("https://www.nous-avocats.fr/actualites/id-328");
+  });
+});
+
+describe("links to uploaded files saved beside the document", () => {
+  it("allows a plain attachments/ path, nothing that climbs out or runs script", () => {
+    expect(SAFE_LINK_RE.test("attachments/notes.txt")).toBe(true);
+    expect(SAFE_LINK_RE.test("attachments/../../secret")).toBe(false);
+    expect(SAFE_LINK_RE.test("attachments/x:y")).toBe(false);
+    expect(SAFE_LINK_RE.test("javascript:alert(1)")).toBe(false);
+    expect(SAFE_LINK_RE.test("images/a.png")).toBe(false);
+  });
+
+  it("links the file from Word, relative to the document", async () => {
+    const messages: Message[] = [
+      {
+        id: "1",
+        role: "user",
+        order: 0,
+        content: "[Attachment: notes.txt](attachments/notes.txt)\n\nSum it up.",
+        attachmentPaths: ["attachments/notes.txt"],
+      },
+    ];
+    const files = await unzip(await buildDocxBlob(messages, [], DEFAULT_SETTINGS, SOURCE));
+
+    expect(files.get("word/_rels/document.xml.rels")).toContain(
+      'Target="attachments/notes.txt" TargetMode="External"',
+    );
+  });
+
+  it("zips the document with its attachments/ folder", async () => {
+    const document = new Uint8Array([37, 80, 68, 70]);
+    const files = await unzip(
+      createExportZipBlob(document, "chat.pdf", [
+        { path: "attachments/notes.txt", mimeType: "text/plain", base64: btoa("hi"), sizeBytes: 2 },
+      ]),
+    );
+
+    expect([...files.keys()]).toEqual([
+      "chat/",
+      "chat/chat.pdf",
+      "chat/images/",
+      "chat/attachments/",
+      "chat/attachments/notes.txt",
+    ]);
+    expect(files.get("chat/chat.pdf")).toBe("%PDF");
+    expect(files.get("chat/attachments/notes.txt")).toBe("hi");
   });
 });

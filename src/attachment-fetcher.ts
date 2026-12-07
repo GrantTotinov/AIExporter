@@ -204,3 +204,29 @@ export async function fetchAttachment(
     ? firstError
     : new Error("The file couldn't be downloaded.");
 }
+
+/*
+ * An uploaded file's name as saved in the ZIP and written in a
+ * Markdown link: letters, digits, ".", "_" and "-" only, no
+ * leading dot, and "notes-2.txt" for a second "notes.txt".
+ */
+export function uniqueAttachmentName(name: string, taken: Set<string>): string {
+  const safe =
+    name
+      .normalize("NFC")
+      .replace(/[^\p{L}\p{N}._-]+/gu, "_")
+      .replace(/^[._]+/, "")
+      .slice(-100) || "file";
+  const dot = safe.lastIndexOf(".");
+  const [stem, extension] =
+    dot > 0 ? [safe.slice(0, dot), safe.slice(dot)] : [safe, ""];
+  let unique = safe;
+
+  for (let copy = 2; taken.has(unique.toLowerCase()); copy++) {
+    unique = `${stem}-${copy}${extension}`;
+  }
+
+  taken.add(unique.toLowerCase());
+
+  return unique;
+}

@@ -285,7 +285,12 @@ export interface InlineRun {
 export type InlineStyle = Omit<InlineRun, "text">;
 
 /* Links a reader may follow from an exported file: no javascript: or data: */
-export const SAFE_LINK_RE = /^(?:https?:|mailto:)/i;
+/*
+ * Web and email links, and a file saved next to the document in
+ * its ZIP ("attachments/notes.txt", see Message.attachmentPaths) -
+ * never javascript: or the like.
+ */
+export const SAFE_LINK_RE = /^(?:https?:|mailto:|attachments\/(?!.*\.\.)[^\s:]+$)/i;
 
 const INLINE_TOKEN_RE = new RegExp(
   `${MATH_OPEN}([0-9]+)${MATH_CLOSE}|` +

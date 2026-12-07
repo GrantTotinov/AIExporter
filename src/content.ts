@@ -56,8 +56,10 @@ import {
   type GeminiPageTokens,
 } from "./gemini-conversation.ts";
 import {
+  MAX_ATTACHMENT_BYTES,
   bytesToBase64,
   fetchAttachment,
+  uniqueAttachmentName,
   type FetchedAttachment,
 } from "./attachment-fetcher.ts";
 import {
@@ -2411,6 +2413,36 @@ async function loadClaudeConversation(
     return pendingImage;
   };
 
+  /*
+   * An uploaded text file, saved whole as "attachments/notes.txt"
+   * (see Message.attachmentPaths); null when it's too large, and
+   * the message keeps the file's name instead.
+   */
+  const attachmentNames = new Set<string>();
+  const attachmentFiles: ExportImageFile[] = [];
+
+  const getTextAttachment = (file: {
+    name: string;
+    text: string;
+  }): ExportImageFile | null => {
+    const bytes = new TextEncoder().encode(file.text);
+
+    if (bytes.length > MAX_ATTACHMENT_BYTES) {
+      return null;
+    }
+
+    const saved = {
+      path: `attachments/${uniqueAttachmentName(file.name, attachmentNames)}`,
+      mimeType: "text/plain",
+      base64: bytesToBase64(bytes),
+      sizeBytes: bytes.length,
+    };
+
+    attachmentFiles.push(saved);
+
+    return saved;
+  };
+
   const convertedMessages = await Promise.all(
     exportMessages.map(
       async (message): Promise<Omit<Message, "order"> | null> => {
@@ -2418,9 +2450,28 @@ async function loadClaudeConversation(
 
         const renderedParts = await Promise.all(
           message.parts.map(
-            async (part): Promise<{ text: string; imagePath?: string }> => {
+            async (
+              part,
+            ): Promise<{
+              text: string;
+              imagePath?: string;
+              attachmentPath?: string;
+            }> => {
               if (part.kind === "text") {
                 return { text: part.text };
+              }
+
+              if (part.kind === "file") {
+                const file = downloadImagesLocally
+                  ? getTextAttachment(part.file)
+                  : null;
+
+                return file
+                  ? {
+                      text: `[Attachment: ${file.path.slice("attachments/".length)}](${file.path})`,
+                      attachmentPath: file.path,
+                    }
+                  : { text: `[Attachment: ${part.file.name}]` };
               }
 
               // Like ChatGPT uploads: left out unless image bundling is on.
@@ -2469,6 +2520,13 @@ async function loadClaudeConversation(
                   ),
                 ),
               ],
+              ...(renderedParts.some((part) => part.attachmentPath)
+                ? {
+                    attachmentPaths: renderedParts.flatMap((part) =>
+                      part.attachmentPath ? [part.attachmentPath] : [],
+                    ),
+                  }
+                : {}),
               ...messageExtras(message),
             }
           : null;
@@ -2480,9 +2538,12 @@ async function loadClaudeConversation(
     .filter((message): message is Omit<Message, "order"> => message !== null)
     .map((message, order) => ({ ...message, order }));
   const settledImages = await Promise.allSettled(imageFileCache.values());
-  const images = settledImages.flatMap((item) =>
-    item.status === "fulfilled" ? [item.value] : [],
-  );
+  const images = [
+    ...settledImages.flatMap((item) =>
+      item.status === "fulfilled" ? [item.value] : [],
+    ),
+    ...attachmentFiles,
+  ];
 
   devLog("AI Exporter: Claude export complete", {
     conversationId,

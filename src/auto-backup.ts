@@ -247,7 +247,7 @@ export async function buildBackupFiles(
   return [
     { path: `${folder}/${name}/${name}.${format}`, blob: document },
     ...images.map((image) => ({
-      path: `${folder}/${name}/images/${sanitizeFileName(image.path.split("/").pop() ?? "") || "image"}`,
+      path: `${folder}/${name}/${image.path.startsWith("attachments/") ? "attachments" : "images"}/${sanitizeFileName(image.path.split("/").pop() ?? "") || "image"}`,
       blob: new Blob([copyToArrayBuffer(decodeBase64(image.base64))], {
         type: image.mimeType,
       }),
