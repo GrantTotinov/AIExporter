@@ -133,8 +133,13 @@ async function openBulkPage(search: string): Promise<void> {
         get: vi.fn(async (defaults: Record<string, unknown>) => ({ ...defaults })),
       },
       local: {
-        get: vi.fn(async (key: string) =>
-          key in localStore ? { [key]: structuredClone(localStore[key]) } : {},
+        get: vi.fn(async (keys: string | string[]) =>
+          Object.fromEntries(
+            [keys]
+              .flat()
+              .filter((key) => key in localStore)
+              .map((key) => [key, structuredClone(localStore[key])]),
+          ),
         ),
         set: vi.fn(async (items: Record<string, unknown>) => {
           Object.assign(localStore, structuredClone(items));
@@ -148,6 +153,7 @@ async function openBulkPage(search: string): Promise<void> {
       onMessage: { addListener: vi.fn() },
     },
     tabs: { sendMessage: tabsSendMessage, get: tabsGet, reload: tabsReload },
+    permissions: { contains: vi.fn(async () => true) },
     downloads: {
       download: downloadsDownload,
       onChanged: {
@@ -363,6 +369,27 @@ describe("Save many chats: chats saved before", () => {
     choosePreset("unsaved");
 
     expect(listedTitles()).toEqual(["Bread", "Soup"]);
+  });
+
+  it("uploads the ZIP to Drime Cloud too, and says when that failed", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 401 }));
+
+    vi.stubGlobal("fetch", fetchMock);
+    localStore.drimeToken = "tok";
+    localStore.drimeAccount = "me";
+    await openBulkPage("?tab=9&site=deepseek");
+    await settle();
+
+    byId<HTMLInputElement>("select-all").click();
+    byId<HTMLButtonElement>("export").click();
+    await settle();
+
+    expect(downloadsDownload).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://app.drime.cloud/api/v1/s3/simple/presign",
+      expect.anything(),
+    );
+    expect(byId("result-text").textContent).toMatch(/ Drime Cloud didn't accept the token\.$/);
   });
 
   it("remembers the chats a ZIP held once it's on disk", async () => {

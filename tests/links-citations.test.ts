@@ -252,6 +252,20 @@ describe("links to uploaded files saved beside the document", () => {
     );
   });
 
+  it("links the file from a PDF too", async () => {
+    const pdf = await pdfText([
+      {
+        id: "1",
+        role: "user",
+        order: 0,
+        content: "[Attachment: notes.txt](attachments/notes.txt)",
+        attachmentPaths: ["attachments/notes.txt"],
+      },
+    ]);
+
+    expect(pdf).toContain("/URI (attachments/notes.txt)");
+  });
+
   it("zips the document with its attachments/ folder", async () => {
     const document = new Uint8Array([37, 80, 68, 70]);
     const files = await unzip(

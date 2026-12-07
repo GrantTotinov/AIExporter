@@ -72,6 +72,7 @@
   "popup.formatHint.png": "Satu gambar panjang dari seluruh obrolan, untuk dibagikan di WhatsApp dan media sosial.",
   "popup.formatHint.xlsx": "Workbook Excel: satu baris per pesan, dan setiap tabel dari obrolan di sheet tersendiri.",
   "popup.formatHint.zip": "Datang dalam file ZIP bersama gambar-gambar obrolan.",
+  "popup.formatHint.zipFiles": "File ini datang dalam ZIP, bersama file yang diunggah ke chat.",
   "popup.download.pdf": "Unduh PDF",
   "popup.download.md": "Unduh Markdown",
   "popup.download.txt": "Unduh file teks",

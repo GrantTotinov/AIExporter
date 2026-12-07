@@ -1447,16 +1447,20 @@ function setSelectedFormat(format: ExportFormat): void {
 
 function updateFormatHint(): void {
   const format = getSelectedFormat();
-  const zipped =
+  const files = getSelectedImageFiles(getSelectedMessages());
+  // A document holds its pictures; uploaded files come beside it
+  const images =
     !isDocumentFormat(format) &&
-    getSelectedImageFiles(getSelectedMessages()).length > 0;
+    files.some((file) => !file.path.startsWith("attachments/"));
+  const zipped =
+    images || files.some((file) => file.path.startsWith("attachments/"));
 
   formatHintIcon.setAttribute(
     "href",
     `#${zipped ? "i-archive" : FORMAT_ICONS[format]}`,
   );
   formatHintText.textContent = zipped
-    ? `${t(`popup.formatHint.${format}`)} ${t("popup.formatHint.zip")}`
+    ? `${t(`popup.formatHint.${format}`)} ${t(images ? "popup.formatHint.zip" : "popup.formatHint.zipFiles")}`
     : t(`popup.formatHint.${format}`);
 
   if (!selectorExportButton.classList.contains("is-busy")) {

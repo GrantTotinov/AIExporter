@@ -72,6 +72,7 @@
   "popup.formatHint.png": "チャット全体を 1 枚の長い画像にして、メッセンジャーや SNS で共有できます。",
   "popup.formatHint.xlsx": "Excel ブック：メッセージを 1 行ずつ、チャット内の表はそれぞれ別のシートに入ります。",
   "popup.formatHint.zip": "チャットの画像と一緒に ZIP ファイルで届きます。",
+  "popup.formatHint.zipFiles": "チャットにアップロードされたファイルと一緒に ZIP ファイルで届きます。",
   "popup.download.pdf": "PDF をダウンロード",
   "popup.download.md": "Markdown をダウンロード",
   "popup.download.txt": "テキストファイルをダウンロード",

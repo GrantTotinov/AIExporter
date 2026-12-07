@@ -72,6 +72,7 @@
   "popup.formatHint.png": "整段对话生成一张长图，方便分享到微信、小红书等。",
   "popup.formatHint.xlsx": "Excel 工作簿：每条消息一行，对话中的每个表格单独一张工作表。",
   "popup.formatHint.zip": "文件将以 ZIP 压缩包形式提供，并附带对话中的图片。",
+  "popup.formatHint.zipFiles": "将以 ZIP 文件提供，并附带上传到对话中的文件。",
   "popup.download.pdf": "下载 PDF",
   "popup.download.md": "下载 Markdown",
   "popup.download.txt": "下载文本文件",

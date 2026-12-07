@@ -6,6 +6,7 @@ import { buildMarkdownFromMessages } from "../src/export-builders";
 import { buildDocxBlob } from "../src/docx-export";
 import { buildPdfBlob } from "../src/pdf-export";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { installFakeIndexedDb } from "./fake-indexeddb";
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEklEQVR4nGP4z8DwHwyBDAYGAEbqBf2Q2yHTAAAAAElFTkSuQmCC";
@@ -123,6 +124,118 @@ describe("collectionDocument", () => {
       url: "https://claude.ai/chat/2",
       addedAt: ITEMS[1].addedAt,
     });
+  });
+});
+
+describe("collectionDocument: uploaded files", () => {
+  it("renames each chat's attachments, in the links too", () => {
+    const item = (id: string): CollectionItem => ({
+      ...ITEMS[0],
+      id,
+      images: [{ path: "attachments/notes.txt", mimeType: "text/plain", base64: "aGk=", sizeBytes: 2 }],
+      messages: [
+        {
+          id: "1",
+          role: "user",
+          order: 0,
+          content: "[Attachment: notes.txt](attachments/notes.txt)",
+          attachmentPaths: ["attachments/notes.txt"],
+        },
+      ],
+    });
+    const { messages, images } = collectionDocument([item("a"), item("b")]);
+
+    expect(messages[1].content).toBe("[Attachment: notes.txt](attachments/2-notes.txt)");
+    expect(messages[1].attachmentPaths).toEqual(["attachments/2-notes.txt"]);
+    expect(messages[1].imagePaths).toBeUndefined();
+    expect(images.map((file) => file.path)).toEqual(["attachments/1-notes.txt", "attachments/2-notes.txt"]);
+  });
+});
+
+describe("the collection's store (IndexedDB)", () => {
+  async function freshStore() {
+    vi.resetModules();
+    installFakeIndexedDb();
+
+    return import("../src/collection");
+  }
+
+  const entry = (title: string) => ({
+    title,
+    url: "https://chatgpt.com/c/1",
+    addedAt: 1,
+    messages: structuredClone(ITEMS[0].messages),
+    images: structuredClone(ITEMS[0].images),
+  });
+
+  it("starts empty and adds chats at the end, answering how many there are", async () => {
+    const store = await freshStore();
+
+    expect(await store.listCollection()).toEqual([]);
+    expect(await store.addToCollection(entry("A"))).toBe(1);
+    expect(await store.addToCollection(entry("B"))).toBe(2);
+    expect(await store.addToCollection(entry("C"))).toBe(3);
+
+    const items = await store.listCollection();
+
+    expect(items.map((item) => item.title)).toEqual(["A", "B", "C"]);
+    expect(new Set(items.map((item) => item.id)).size).toBe(3);
+    expect(items[0].messages).toEqual(ITEMS[0].messages);
+    expect(items[0].images[0].base64).toBe(PNG);
+  });
+
+  it("moves a chat up and down, and not past either end", async () => {
+    const store = await freshStore();
+
+    for (const title of ["A", "B", "C"]) {
+      await store.addToCollection(entry(title));
+    }
+
+    const [a, , c] = await store.listCollection();
+    const titles = async () => (await store.listCollection()).map((item) => item.title);
+
+    await store.moveInCollection(c.id, -1);
+    expect(await titles()).toEqual(["A", "C", "B"]);
+    await store.moveInCollection(c.id, -1);
+    expect(await titles()).toEqual(["C", "A", "B"]);
+    await store.moveInCollection(c.id, -1);
+    expect(await titles()).toEqual(["C", "A", "B"]);
+    await store.moveInCollection(a.id, 1);
+    expect(await titles()).toEqual(["C", "B", "A"]);
+    await store.moveInCollection(a.id, 1);
+    expect(await titles()).toEqual(["C", "B", "A"]);
+    await store.moveInCollection("missing", 1);
+    expect(await titles()).toEqual(["C", "B", "A"]);
+
+    // A chat added after a move still goes last
+    await store.addToCollection(entry("D"));
+    expect(await titles()).toEqual(["C", "B", "A", "D"]);
+  });
+
+  it("removes one chat, or clears them all", async () => {
+    const store = await freshStore();
+
+    for (const title of ["A", "B", "C"]) {
+      await store.addToCollection(entry(title));
+    }
+
+    const [, b] = await store.listCollection();
+
+    await store.removeFromCollection(b.id);
+    expect((await store.listCollection()).map((item) => item.title)).toEqual(["A", "C"]);
+
+    await store.clearCollection();
+    expect(await store.listCollection()).toEqual([]);
+  });
+
+  it("keeps its own copy: changing what was added changes nothing", async () => {
+    const store = await freshStore();
+    const added = entry("A");
+
+    await store.addToCollection(added);
+    added.messages[0].content = "changed";
+
+    expect((await store.listCollection())[0].messages[0].content).not.toBe("changed");
   });
 });
 

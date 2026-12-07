@@ -72,6 +72,7 @@
   "popup.formatHint.png": "Одна длинная картинка чата, чтобы поделиться в мессенджерах и соцсетях.",
   "popup.formatHint.xlsx": "Книга Excel: каждое сообщение в своей строке, а каждая таблица из чата на отдельном листе.",
   "popup.formatHint.zip": "Файл придёт в ZIP-архиве вместе с изображениями из чата.",
+  "popup.formatHint.zipFiles": "Файл придёт в ZIP-архиве вместе с файлами, загруженными в чат.",
   "popup.download.pdf": "Скачать PDF",
   "popup.download.md": "Скачать Markdown",
   "popup.download.txt": "Скачать текстовый файл",

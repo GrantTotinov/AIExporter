@@ -32,6 +32,7 @@ import {
 import { conversationFileBase, localDate, uniqueName } from "./bulk-export.ts";
 import { createZipBlob, type ZipEntry } from "./zip.ts";
 import { downloadFromPage } from "./link-download.ts";
+import { uploadToCloudDestinations } from "./cloud-destinations.ts";
 import {
   parseConversationsJson,
   readConversationsJson,
@@ -325,12 +326,24 @@ async function exportSelected(): Promise<void> {
       entries.push(...(await conversationFiles(conversation, format, folder, name)));
     }
 
-    const url = URL.createObjectURL(createZipBlob(entries));
+    const zip = createZipBlob(entries);
+    const url = URL.createObjectURL(zip);
 
     await downloadFromPage(url, `${folder}.zip`, settings.askWhereToSave);
     // The page stays open, so the address can wait for the download.
     setTimeout(() => URL.revokeObjectURL(url), 120_000);
-    showStatus(t("archive.saved", { count: targets.length }));
+
+    // A copy to the connected cloud storage (see cloud-destinations.ts)
+    const cloudErrors = await uploadToCloudDestinations({
+      name: `${folder}.zip`,
+      mimeType: "application/zip",
+      bytes: new Uint8Array(await zip.arrayBuffer()),
+    });
+
+    showStatus(
+      [t("archive.saved", { count: targets.length }), ...cloudErrors].join(" "),
+      cloudErrors.length > 0,
+    );
   } catch (error) {
     showStatus(error instanceof Error ? error.message : String(error), true);
   } finally {

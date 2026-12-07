@@ -72,6 +72,7 @@
   "popup.formatHint.png": "Tüm sohbetin tek bir uzun görseli; WhatsApp'ta ve sosyal medyada paylaşmak için.",
   "popup.formatHint.xlsx": "Bir Excel çalışma kitabı: her mesaj bir satırda, sohbetteki her tablo ise kendi sayfasında.",
   "popup.formatHint.zip": "Sohbetteki görsellerle birlikte bir ZIP dosyası olarak gelir.",
+  "popup.formatHint.zipFiles": "Sohbete yüklenen dosyalarla birlikte bir ZIP dosyası olarak gelir.",
   "popup.download.pdf": "PDF indir",
   "popup.download.md": "Markdown indir",
   "popup.download.txt": "Metin dosyası indir",

@@ -72,6 +72,7 @@
   "popup.formatHint.png": "채팅 전체를 긴 이미지 한 장으로 만들어 메신저나 SNS에 공유할 수 있습니다.",
   "popup.formatHint.xlsx": "Excel 통합 문서: 메시지마다 한 행, 채팅 속 표는 각각 별도의 시트에 들어갑니다.",
   "popup.formatHint.zip": "채팅의 이미지와 함께 ZIP 파일로 저장됩니다.",
+  "popup.formatHint.zipFiles": "채팅에 업로드된 파일과 함께 ZIP 파일로 받습니다.",
   "popup.download.pdf": "PDF 다운로드",
   "popup.download.md": "Markdown 다운로드",
   "popup.download.txt": "텍스트 파일 다운로드",

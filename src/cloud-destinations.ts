@@ -179,6 +179,7 @@ export const CLOUD_DESTINATIONS: CloudDestination[] = [drime];
  * Saves a downloaded export to every connected destination whose
  * hosts the person allowed; answers one error message per
  * destination that failed (none: all saved, or none connected).
+ * Never throws: the download itself has already started.
  */
 export async function uploadToCloudDestinations(file: {
   name: string;
@@ -188,11 +189,11 @@ export async function uploadToCloudDestinations(file: {
   const errors: string[] = [];
 
   for (const destination of CLOUD_DESTINATIONS) {
-    if ((await destination.account()) === null) {
-      continue;
-    }
-
     try {
+      if ((await destination.account()) === null) {
+        continue;
+      }
+
       if (!(await chrome.permissions.contains({ origins: destination.hostPermissions }))) {
         throw new Error(`${destination.name} isn't allowed - reconnect it in Settings.`);
       }

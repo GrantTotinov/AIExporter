@@ -537,6 +537,75 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
     });
   });
 
+  describe("a copy to Drime Cloud (cloud-destinations.ts)", () => {
+    function serveDrime(storageStatus = 200): void {
+      fetchMock.mockReset().mockImplementation(async (url: string) => {
+        if (url === "https://app.drime.cloud/api/v1/s3/simple/presign") {
+          return new Response(
+            JSON.stringify({
+              url: "https://drimestorage.x.r2.cloudflarestorage.com/uploads/a/b?sig=1",
+              key: "uploads/a/b",
+            }),
+          );
+        }
+        if (url.startsWith("https://drimestorage.")) {
+          return new Response(null, { status: storageStatus });
+        }
+        if (url === "https://app.drime.cloud/api/v1/s3/entries") {
+          return new Response(JSON.stringify({ fileEntry: { id: 1 } }));
+        }
+        throw new Error(`unexpected ${url}`);
+      });
+    }
+
+    afterEach(() => {
+      fetchMock.mockReset().mockRejectedValue(new Error("network disabled in test"));
+    });
+
+    it("uploads the downloaded file, under its name, when Drime is connected", async () => {
+      localStorageItems = { drimeToken: "tok", drimeAccount: "me" };
+      serveDrime();
+
+      const response = await dispatchMessage(
+        validDownloadStartMessage({ filename: "chat.md" }),
+      );
+
+      expect(response).toEqual({ success: true, data: { downloadId: 1 } });
+      expect(downloadsDownload).toHaveBeenCalled();
+
+      const [presign, put, entry] = fetchMock.mock.calls;
+
+      expect(JSON.parse(presign[1].body)).toMatchObject({
+        filename: "chat.md",
+        mime: "text/markdown",
+        size: 11,
+      });
+      expect(new TextDecoder().decode(new Uint8Array(put[1].body))).toBe("hello world");
+      expect(JSON.parse(entry[1].body)).toMatchObject({ filename: "b", clientName: "chat.md" });
+    });
+
+    it("still downloads, and says why, when the upload fails", async () => {
+      localStorageItems = { drimeToken: "tok", drimeAccount: "me" };
+      serveDrime(403);
+
+      const response = await dispatchMessage(validDownloadStartMessage());
+
+      expect(response).toEqual({
+        success: true,
+        data: { downloadId: 1, cloudErrors: ["Drime Cloud: upload failed (403)"] },
+      });
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+    });
+
+    it("uploads nothing when Drime isn't connected", async () => {
+      serveDrime();
+
+      await dispatchMessage(validDownloadStartMessage());
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe("starting a download", () => {
     it("builds a blob: URL from the decoded base64 and downloads it", async () => {
       const response = await dispatchMessage(validDownloadStartMessage());

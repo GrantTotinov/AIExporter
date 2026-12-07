@@ -33,6 +33,7 @@ import {
 } from "./chat-sites.ts";
 import { createZipBlob, decodeBase64, type ZipEntry } from "./zip.ts";
 import { downloadFromPage } from "./link-download.ts";
+import { uploadToCloudDestinations } from "./cloud-destinations.ts";
 import { convertChatGptReplies } from "./chatgpt-components.ts";
 import {
   EXPORT_FORMATS,
@@ -844,12 +845,13 @@ stopButton.addEventListener("click", () => {
   stopButton.disabled = true;
 });
 
+/* Answers why the cloud copy failed, if it did (see cloud-destinations.ts) */
 async function downloadZip(
   entries: ZipEntry[],
   filename: string,
   settings: Settings,
   onSaved: () => void,
-): Promise<void> {
+): Promise<string[]> {
   const blob = createZipBlob(entries);
   /*
    * Unlike the popup, this page stays open while the browser
@@ -880,6 +882,12 @@ async function downloadZip(
   };
 
   chrome.downloads.onChanged.addListener(release);
+
+  return uploadToCloudDestinations({
+    name: filename,
+    mimeType: "application/zip",
+    bytes: new Uint8Array(await blob.arrayBuffer()),
+  });
 }
 
 async function runExport(targets: ConversationSummary[]): Promise<void> {
@@ -984,10 +992,11 @@ async function runExport(targets: ConversationSummary[]): Promise<void> {
   }
 
   let downloadError: string | null = null;
+  let cloudErrors: string[] = [];
 
   if (inZip.length > 0) {
     try {
-      await downloadZip(entries, `${folder}.zip`, settings, () => {
+      cloudErrors = await downloadZip(entries, `${folder}.zip`, settings, () => {
         void rememberSaved(inZip);
       });
     } catch (error) {
@@ -1004,6 +1013,7 @@ async function runExport(targets: ConversationSummary[]): Promise<void> {
     stopped: stopRequested,
     tabGone,
     downloadError,
+    cloudErrors,
   });
 }
 
@@ -1014,6 +1024,7 @@ function showResult(result: {
   stopped: boolean;
   tabGone: boolean;
   downloadError: string | null;
+  cloudErrors?: string[];
 }): void {
   const allSaved = result.saved === result.total && !result.downloadError;
 
@@ -1043,6 +1054,11 @@ function showResult(result: {
         : result.stopped
           ? t("bulk.result.stoppedText")
           : t("bulk.result.doneText");
+
+  // The ZIP was saved; its cloud copy wasn't
+  if (result.cloudErrors?.length) {
+    resultText.textContent += ` ${result.cloudErrors.join(" ")}`;
+  }
 
   failedList.replaceChildren(
     ...result.failed.map(({ conversation, error }) => {

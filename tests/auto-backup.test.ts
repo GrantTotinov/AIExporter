@@ -159,4 +159,34 @@ describe("a chat's backup files", () => {
     ]);
     expect(await files[1].blob.text()).toBe("PNG");
   });
+
+  it("puts uploaded files in an attachments/ folder, where their links point", async () => {
+    const file = {
+      path: "attachments/notes.txt",
+      mimeType: "text/plain",
+      base64: btoa("my notes"),
+      sizeBytes: 8,
+    };
+
+    const files = await buildBackupFiles(
+      "claude",
+      CHAT,
+      [
+        ...MESSAGES,
+        {
+          id: "3",
+          role: "user",
+          content: "[Attachment: notes.txt](attachments/notes.txt)",
+          order: 2,
+          attachmentPaths: ["attachments/notes.txt"],
+        },
+      ],
+      [file],
+      "md",
+      DEFAULT_SETTINGS,
+    );
+
+    expect(files.map((entry) => entry.path)[1]).toMatch(/\/attachments\/notes\.txt$/);
+    expect(await files[1].blob.text()).toBe("my notes");
+  });
 });
