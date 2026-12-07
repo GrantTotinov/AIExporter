@@ -1162,8 +1162,37 @@ function isExportableApiMessage(
     !message.metadata?.is_visually_hidden_from_conversation &&
     (role === "user" || message.end_turn === true) &&
     (Boolean(extractApiMessageText(message)) ||
+      chatGptUploadedFiles(message).length > 0 ||
       (downloadImagesLocally && getApiMessageImageParts(message).length > 0))
   );
+}
+
+/*
+ * Files the person uploaded with a message (a PDF, a Word file,
+ * pasted text saved as a file...): its metadata.attachments, with
+ * the file's id and name. Pictures are left out: they come as image
+ * parts of the message too.
+ */
+function chatGptUploadedFiles(
+  message: ApiMessage,
+): { id: string; name: string }[] {
+  const attachments = message.metadata?.attachments;
+
+  if (message.author?.role !== "user" || !Array.isArray(attachments)) {
+    return [];
+  }
+
+  return attachments.flatMap((item: unknown) => {
+    if (!isRecord(item) || typeof item.name !== "string" || !item.name.trim()) {
+      return [];
+    }
+
+    const mimeType = typeof item.mime_type === "string" ? item.mime_type : "";
+
+    return mimeType.toLowerCase().startsWith("image/")
+      ? []
+      : [{ id: typeof item.id === "string" ? item.id : "", name: item.name.trim() }];
+  });
 }
 
 /*
@@ -1396,11 +1425,51 @@ async function extractApiMessageContent(
   limitImageRequests: <T>(action: () => Promise<T>) => Promise<T>,
   reserveImageIndex: () => number,
   addDownloadedImageBytes: (sizeBytes: number) => void,
-): Promise<{ content: string; imagePaths: string[] }> {
+  saveUploadedFile: (file: {
+    id: string;
+    name: string;
+  }) => Promise<ExportImageFile | null>,
+): Promise<{
+  content: string;
+  imagePaths: string[];
+  attachmentPaths: string[];
+}> {
+  // Started before anything is awaited, so the files' names follow
+  // the conversation's order (see saveUploadedFile).
+  const uploadedFiles = chatGptUploadedFiles(message).map((file) => ({
+    name: file.name,
+    saved: downloadImagesLocally ? saveUploadedFile(file) : null,
+  }));
+  const fileLines: string[] = [];
+  const attachmentPaths: string[] = [];
+
+  // Awaited only after the image parts have started, which number
+  // the pictures in conversation order too.
+  const renderUploadedFiles = async (): Promise<void> => {
+    for (const file of uploadedFiles) {
+      const saved = await file.saved;
+
+      if (saved) {
+        attachmentPaths.push(saved.path);
+        fileLines.push(
+          `[Attachment: ${saved.path.slice("attachments/".length)}](${saved.path})`,
+        );
+      } else {
+        fileLines.push(`[Attachment: ${file.name}]`);
+      }
+    }
+  };
+
   const parts = message.content?.parts;
 
   if (!Array.isArray(parts)) {
-    return { content: "", imagePaths: [] };
+    await renderUploadedFiles();
+
+    return {
+      content: fileLines.join("\n\n"),
+      imagePaths: [],
+      attachmentPaths,
+    };
   }
 
   let imageNumber = 0;
@@ -1490,9 +1559,14 @@ async function extractApiMessageContent(
     }),
   );
 
+  await renderUploadedFiles();
+
   return {
-    content: renderedParts.filter(Boolean).join("\n").trim(),
+    content: [...fileLines, renderedParts.filter(Boolean).join("\n").trim()]
+      .filter(Boolean)
+      .join("\n\n"),
     imagePaths: [...new Set(imagePaths)],
+    attachmentPaths,
   };
 }
 
@@ -1691,6 +1765,7 @@ function fetchImageFile(
   reference: ApiImageReference | null,
   imageUrl: string | null,
   conversationId: string,
+  anyFile = false,
 ): Promise<{
   base64: string;
   fileName: string;
@@ -1781,6 +1856,7 @@ function fetchImageFile(
           ? { fileId: reference.fileId, scheme: reference.scheme }
           : {}),
         ...(imageUrl ? { imageUrl } : {}),
+        ...(anyFile ? { anyFile: true } : {}),
       },
       "*",
     );
@@ -2070,6 +2146,57 @@ async function loadEntireConversation(
     downloadedImageBytes += sizeBytes;
   };
 
+  /*
+   * An uploaded file, saved as "attachments/report.pdf" (see
+   * Message.attachmentPaths); null when it couldn't be downloaded,
+   * and the message keeps the file's name instead. The name is
+   * taken when the download starts, in conversation order.
+   */
+  const attachmentNames = new Set<string>();
+  const uploadedFileCache = new Map<string, Promise<ExportImageFile | null>>();
+
+  const saveUploadedFile = (file: {
+    id: string;
+    name: string;
+  }): Promise<ExportImageFile | null> => {
+    const cached = uploadedFileCache.get(file.id);
+
+    if (cached) {
+      return cached;
+    }
+
+    const path = `attachments/${uniqueAttachmentName(file.name, attachmentNames)}`;
+    const pending = /^file[_-][A-Za-z0-9_-]{1,255}$/.test(file.id)
+      ? limitImageRequests(async (): Promise<ExportImageFile> => {
+          const downloaded = await fetchImageFile(
+            { fileId: file.id, scheme: "file-service" },
+            null,
+            conversationId,
+            true,
+          );
+
+          addDownloadedImageBytes(downloaded.sizeBytes);
+
+          return {
+            path,
+            mimeType: downloaded.mimeType,
+            base64: downloaded.base64,
+            sizeBytes: downloaded.sizeBytes,
+          };
+        }).catch((error: unknown) => {
+          devWarn("AI Exporter: failed to download an uploaded file", error);
+
+          return null;
+        })
+      : Promise.resolve(null);
+
+    if (file.id) {
+      uploadedFileCache.set(file.id, pending);
+    }
+
+    return pending;
+  };
+
   const convertedMessages = await Promise.all(
     messages.map(async (message, order): Promise<Message | null> => {
       const id = message.id;
@@ -2084,6 +2211,7 @@ async function loadEntireConversation(
         limitImageRequests,
         reserveImageIndex,
         addDownloadedImageBytes,
+        saveUploadedFile,
       );
 
       if (
@@ -2104,6 +2232,9 @@ async function loadEntireConversation(
           content: extracted.content,
           order,
           imagePaths: extracted.imagePaths,
+          ...(extracted.attachmentPaths.length > 0
+            ? { attachmentPaths: extracted.attachmentPaths }
+            : {}),
           ...messageMetadata(time),
         };
       }
@@ -2176,9 +2307,14 @@ async function loadEntireConversation(
     result.push({ ...message, order: result.length });
   }
   const settledImages = await Promise.allSettled(imageFileCache.values());
-  const images = settledImages.flatMap((item) =>
-    item.status === "fulfilled" ? [item.value] : [],
-  );
+  const images = [
+    ...settledImages.flatMap((item) =>
+      item.status === "fulfilled" ? [item.value] : [],
+    ),
+    ...(await Promise.all(uploadedFileCache.values())).filter(
+      (file): file is ExportImageFile => file !== null,
+    ),
+  ];
 
   /*
    * -----------------------------------------------------
@@ -2305,7 +2441,7 @@ async function fetchClaudeConversation(
   throw new Error("Claude could not find this conversation.");
 }
 
-async function downloadClaudeImage(
+async function downloadClaudeFile(
   path: string,
 ): Promise<{ base64: string; mimeType: string; sizeBytes: number }> {
   const url = new URL(path, window.location.origin);
@@ -2383,7 +2519,7 @@ async function loadClaudeConversation(
       const imageIndex = nextImageIndex++;
 
       pendingImage = limitImageRequests(async () => {
-        const downloaded = await downloadClaudeImage(image.url);
+        const downloaded = await downloadClaudeFile(image.url);
         const fileType = getImageFileType(image.fileName, downloaded.mimeType);
 
         if (!fileType) {
@@ -2414,33 +2550,70 @@ async function loadClaudeConversation(
   };
 
   /*
-   * An uploaded text file, saved whole as "attachments/notes.txt"
-   * (see Message.attachmentPaths); null when it's too large, and
-   * the message keeps the file's name instead.
+   * An uploaded file, saved as "attachments/notes.txt" (see
+   * Message.attachmentPaths): a text file from its text, a PDF
+   * downloaded. null when it's too large or the download failed,
+   * and the message keeps the file's name instead. The name is
+   * taken before any download, so names don't depend on which
+   * download finishes first.
    */
   const attachmentNames = new Set<string>();
-  const attachmentFiles: ExportImageFile[] = [];
+  const attachmentFiles: Promise<ExportImageFile | null>[] = [];
 
-  const getTextAttachment = (file: {
-    name: string;
-    text: string;
-  }): ExportImageFile | null => {
-    const bytes = new TextEncoder().encode(file.text);
+  const readAttachment = async (
+    path: string,
+    file: { name: string; text: string } | { name: string; url: string },
+  ): Promise<ExportImageFile | null> => {
+    if ("text" in file) {
+      const bytes = new TextEncoder().encode(file.text);
 
-    if (bytes.length > MAX_ATTACHMENT_BYTES) {
-      return null;
+      return bytes.length > MAX_ATTACHMENT_BYTES
+        ? null
+        : {
+            path,
+            mimeType: "text/plain",
+            base64: bytesToBase64(bytes),
+            sizeBytes: bytes.length,
+          };
     }
 
-    const saved = {
-      path: `attachments/${uniqueAttachmentName(file.name, attachmentNames)}`,
-      mimeType: "text/plain",
-      base64: bytesToBase64(bytes),
-      sizeBytes: bytes.length,
-    };
+    try {
+      const downloaded = await limitImageRequests(() =>
+        downloadClaudeFile(file.url),
+      );
 
-    attachmentFiles.push(saved);
+      if (downloadedImageBytes + downloaded.sizeBytes > MAX_TOTAL_IMAGE_BYTES) {
+        throw new Error("The conversation's files exceed the 20 MB export limit.");
+      }
 
-    return saved;
+      downloadedImageBytes += downloaded.sizeBytes;
+
+      return {
+        path,
+        mimeType:
+          downloaded.mimeType.split(";", 1)[0].trim() ||
+          "application/octet-stream",
+        base64: downloaded.base64,
+        sizeBytes: downloaded.sizeBytes,
+      };
+    } catch (error) {
+      devWarn("AI Exporter: failed to download a Claude file", error);
+
+      return null;
+    }
+  };
+
+  const getAttachment = (
+    file: { name: string; text: string } | { name: string; url: string },
+  ): Promise<ExportImageFile | null> => {
+    const pending = readAttachment(
+      `attachments/${uniqueAttachmentName(file.name, attachmentNames)}`,
+      file,
+    );
+
+    attachmentFiles.push(pending);
+
+    return pending;
   };
 
   const convertedMessages = await Promise.all(
@@ -2463,7 +2636,7 @@ async function loadClaudeConversation(
 
               if (part.kind === "file") {
                 const file = downloadImagesLocally
-                  ? getTextAttachment(part.file)
+                  ? await getAttachment(part.file)
                   : null;
 
                 return file
@@ -2542,7 +2715,9 @@ async function loadClaudeConversation(
     ...settledImages.flatMap((item) =>
       item.status === "fulfilled" ? [item.value] : [],
     ),
-    ...attachmentFiles,
+    ...(await Promise.all(attachmentFiles)).filter(
+      (file): file is ExportImageFile => file !== null,
+    ),
   ];
 
   devLog("AI Exporter: Claude export complete", {

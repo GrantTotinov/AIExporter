@@ -378,6 +378,67 @@ describe("content.ts on claude.ai", () => {
     expect(plain.data.messages[0].attachmentPaths).toBeUndefined();
   });
 
+  it("downloads an uploaded PDF under attachments/ and keeps a Word file's name", async () => {
+    const PDF_ID = "129fdc89-a41e-45f8-87fd-35976975608b";
+    const GONE_ID = "229fdc89-a41e-45f8-87fd-35976975608b";
+    const pdf = new TextEncoder().encode("%PDF-1.4 cv");
+    const data = conversation();
+    const document = (id: string, name: string, url = `/api/${ORG_ID}/files/${id}/document_pdf`) => ({
+      file_kind: "document",
+      file_uuid: id,
+      file_name: name,
+      document_asset: { url, file_variant: "original" },
+    });
+
+    // From a dump of a real chat: "files", not files_v2.
+    delete (data.chat_messages[0] as { files_v2?: unknown }).files_v2;
+    (data.chat_messages[0] as { files?: unknown }).files = [
+      document(PDF_ID, "My CV (2026).pdf"),
+      { file_kind: "blob", file_uuid: "b8fe7123-e665-4b87-831f-fe9c6f487995", file_name: "CV.docx" },
+      document(GONE_ID, "old.pdf"),
+      document(GONE_ID, "elsewhere.pdf", "https://files.example.com/elsewhere.pdf"),
+    ];
+    serveClaudeApi(
+      {
+        [`/api/${ORG_ID}/files/${PDF_ID}/document_pdf`]: () =>
+          new Response(pdf, { headers: { "content-type": "application/pdf" } }),
+        [`/api/${ORG_ID}/files/${GONE_ID}/document_pdf`]: () => new Response("gone", { status: 410 }),
+      },
+      data,
+    );
+
+    const response = await loadConversation(true);
+
+    expect(response.data.messages[0].content).toBe(
+      "[Attachment: My_CV_2026_.pdf](attachments/My_CV_2026_.pdf)\n\n" +
+        "[Attachment: CV.docx]\n\n" +
+        "[Attachment: old.pdf]\n\n" +
+        "[Attachment: elsewhere.pdf]\n\n" +
+        "What's in this picture?",
+    );
+    expect(response.data.messages[0].attachmentPaths).toEqual(["attachments/My_CV_2026_.pdf"]);
+    expect(response.data.images).toEqual([
+      {
+        path: "attachments/My_CV_2026_.pdf",
+        mimeType: "application/pdf",
+        base64: btoa("%PDF-1.4 cv"),
+        sizeBytes: pdf.length,
+      },
+    ]);
+    // Only claude.ai's own API gets the session.
+    expect(
+      fetchMock.mock.calls.every(([input]) => String(input).startsWith("https://claude.ai/api/")),
+    ).toBe(true);
+
+    // Without bundling, nothing is downloaded.
+    fetchMock.mockClear();
+
+    const plain = await loadConversation(false);
+
+    expect(plain.data.messages[0].content).toMatch(/^\[Attachment: My CV \(2026\)\.pdf\]\n\n/);
+    expect(requestedPaths().some((path) => path.includes("/files/"))).toBe(false);
+  });
+
   it("leaves images out when image bundling is off", async () => {
     serveClaudeApi();
 

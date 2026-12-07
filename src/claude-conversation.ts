@@ -63,6 +63,8 @@ export interface ClaudeFile {
   thumbnail_url?: string | null;
   preview_asset?: ClaudeFileAsset | null;
   thumbnail_asset?: ClaudeFileAsset | null;
+  /* An uploaded PDF ("document"): file_variant "original" is the file as uploaded */
+  document_asset?: (ClaudeFileAsset & { file_variant?: string | null }) | null;
 }
 
 export interface ClaudeAttachment {
@@ -110,8 +112,14 @@ export interface ClaudeImage {
 export type ClaudeMessagePart =
   | { kind: "text"; text: string }
   | { kind: "image"; image: ClaudeImage }
-  /* An uploaded text file, whole (see getFileParts) */
-  | { kind: "file"; file: { name: string; text: string } };
+  /*
+   * An uploaded file: a text file whole, or a PDF by its claude.ai
+   * API path (see getFileParts)
+   */
+  | {
+      kind: "file";
+      file: { name: string; text: string } | { name: string; url: string };
+    };
 
 export interface ClaudeExportMessage {
   id: string;
@@ -765,7 +773,9 @@ function getContentParts(
  * Pasted text is kept in full (see claudePastedText). An uploaded
  * text file becomes a file part with its whole text, which can run
  * to whole books, so it isn't inlined: content.ts saves it as a
- * file beside the document. Other files are listed by name.
+ * file beside the document, and so is an uploaded PDF, which
+ * Claude keeps as uploaded. Other files (Word files among them)
+ * are listed by name.
  */
 const TEXT_FILE_RE =
   /\.(?:txt|text|md|markdown|csv|tsv|json|jsonl|xml|ya?ml|toml|ini|cfg|conf|log|html?|css|s[ac]ss|[cm]?[jt]sx?|py|ipynb|java|kt|swift|go|rs|rb|php|pl|lua|r|c|h|cc|cpp|hpp|cs|fs|scala|dart|sh|bash|zsh|ps1|bat|sql|tex|bib|srt|vtt|diff|patch)$/i;
@@ -787,7 +797,18 @@ function getFileParts(message: ClaudeChatMessage): ClaudeMessagePart[] {
     const fileName = stringValue(file.file_name)?.trim() || "file";
 
     if (file.file_kind !== "image") {
-      parts.push({ kind: "text", text: `[Attachment: ${fileName}]` });
+      const original =
+        file.file_kind === "document" &&
+        isRecord(file.document_asset) &&
+        file.document_asset.file_variant === "original"
+          ? stringValue(file.document_asset.url)
+          : undefined;
+
+      parts.push(
+        original
+          ? { kind: "file", file: { name: fileName, url: original } }
+          : { kind: "text", text: `[Attachment: ${fileName}]` },
+      );
       continue;
     }
 

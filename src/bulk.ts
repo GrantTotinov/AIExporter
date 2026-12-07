@@ -744,10 +744,33 @@ async function loadConversation(
 
 /*
  * One chat's files, under `folder` in the ZIP: the document on its
- * own, or - for a text format with downloaded images - a folder
- * holding the document and its images/ folder, the same layout a
- * single-chat export's ZIP has.
+ * own, or - with downloaded images (text formats) or uploaded files
+ * (any format: the document links to them) - a folder holding the
+ * document and its images/ and attachments/ folders, the same
+ * layout a single-chat export's ZIP has.
  */
+function chatFolder(
+  folder: string,
+  name: string,
+  document: ZipEntry,
+  files: LoadedConversation["images"],
+): ZipEntry[] {
+  const folders = [...new Set(files.map((file) => file.path.split("/")[0]))];
+
+  return [
+    { path: `${folder}/${name}/`, bytes: new Uint8Array() },
+    { ...document, path: `${folder}/${name}/${document.path}` },
+    ...folders.map((sub) => ({
+      path: `${folder}/${name}/${sub}/`,
+      bytes: new Uint8Array(),
+    })),
+    ...files.map((file) => ({
+      path: `${folder}/${name}/${file.path}`,
+      bytes: decodeBase64(file.base64),
+    })),
+  ];
+}
+
 async function buildConversationFiles(
   conversation: ConversationSummary,
   loaded: LoadedConversation,
@@ -768,12 +791,17 @@ async function buildConversationFiles(
       conversation.url,
     );
 
-    return [
-      {
-        path: `${folder}/${name}.${fileExtension(format, blob)}`,
-        bytes: new Uint8Array(await blob.arrayBuffer()),
-      },
-    ];
+    const document = {
+      path: `${name}.${fileExtension(format, blob)}`,
+      bytes: new Uint8Array(await blob.arrayBuffer()),
+    };
+    const attachments = loaded.images.filter((file) =>
+      file.path.startsWith("attachments/"),
+    );
+
+    return attachments.length === 0
+      ? [{ ...document, path: `${folder}/${document.path}` }]
+      : chatFolder(folder, name, document, attachments);
   }
 
   const markdown = await buildMarkdownFromMessages(loaded.messages, {
@@ -790,19 +818,14 @@ async function buildConversationFiles(
   );
   const bytes = new TextEncoder().encode(content);
 
-  if (loaded.images.length === 0) {
-    return [{ path: `${folder}/${name}.${format}`, bytes }];
-  }
-
-  return [
-    { path: `${folder}/${name}/`, bytes: new Uint8Array() },
-    { path: `${folder}/${name}/${name}.${format}`, bytes },
-    { path: `${folder}/${name}/images/`, bytes: new Uint8Array() },
-    ...loaded.images.map((image) => ({
-      path: `${folder}/${name}/${image.path}`,
-      bytes: decodeBase64(image.base64),
-    })),
-  ];
+  return loaded.images.length === 0
+    ? [{ path: `${folder}/${name}.${format}`, bytes }]
+    : chatFolder(
+        folder,
+        name,
+        { path: `${name}.${format}`, bytes },
+        loaded.images,
+      );
 }
 
 function showProgress(done: number, total: number, current: string): void {

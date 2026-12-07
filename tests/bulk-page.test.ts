@@ -56,6 +56,8 @@ let listPage: ConversationListPage;
 /* chrome.storage.local */
 let localStore: Record<string, unknown>;
 let downloadListeners: ((delta: chrome.downloads.DownloadDelta) => void)[];
+/* The pictures and uploaded files a loaded chat comes with */
+let loadedFiles: { path: string; mimeType: string; base64: string; sizeBytes: number }[];
 
 const tabsSendMessage = vi.fn(async (_tabId: number, message: { type: string }) => {
   if (!tab.hasContentScript) {
@@ -72,7 +74,7 @@ const tabsSendMessage = vi.fn(async (_tabId: number, message: { type: string }) 
         success: true,
         data: {
           messages: [{ id: "m1", role: "user", content: "Hello", order: 0 }],
-          images: [],
+          images: loadedFiles,
         },
       };
     default:
@@ -194,6 +196,7 @@ beforeEach(() => {
     hasContentScript: true,
   };
   listPage = PAGE;
+  loadedFiles = [];
   localStore = {};
   downloadListeners = [];
   URL.createObjectURL = vi.fn(() => "blob:zip") as typeof URL.createObjectURL;
@@ -390,6 +393,63 @@ describe("Save many chats: chats saved before", () => {
       expect.anything(),
     );
     expect(byId("result-text").textContent).toMatch(/ Drime Cloud didn't accept the token\.$/);
+  });
+
+  it("puts a chat's uploaded files beside its document, as its links expect", async () => {
+    // The ZIP's file names, from its central directory (zip.ts stores them)
+    const zipNames = async (): Promise<string[]> => {
+      const blob = vi.mocked(URL.createObjectURL).mock.calls.at(-1)?.[0] as Blob;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const view = new DataView(bytes.buffer);
+      const names: string[] = [];
+
+      for (let offset = 0; offset + 46 <= bytes.length; offset++) {
+        if (view.getUint32(offset, true) === 0x02014b50) {
+          const length = view.getUint16(offset + 28, true);
+
+          names.push(new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + length)));
+        }
+      }
+
+      return names;
+    };
+    const pdf = { path: "attachments/cv.pdf", mimeType: "application/pdf", base64: btoa("%PDF"), sizeBytes: 4 };
+    const png = { path: "images/image-001.png", mimeType: "image/png", base64: btoa("png"), sizeBytes: 3 };
+
+    loadedFiles = [png, pdf];
+    await openBulkPage("?tab=9&site=deepseek");
+    await settle();
+
+    byId<HTMLInputElement>("format-docx").click();
+    byId<HTMLInputElement>("select-all").click();
+    byId<HTMLButtonElement>("export").click();
+    await settle();
+
+    const docx = await zipNames();
+    const folder = docx.find((name) => name.endsWith(".docx"))!.replace(/[^/]+$/, "");
+
+    // A Word file holds its pictures, so only the uploaded file is beside it.
+    expect(folder).not.toBe("");
+    expect(docx).toContain(`${folder}attachments/`);
+    expect(docx).toContain(`${folder}attachments/cv.pdf`);
+    expect(docx.some((name) => name.includes("images/"))).toBe(false);
+
+    // The chats are still chosen.
+    byId<HTMLInputElement>("format-md").click();
+    byId<HTMLButtonElement>("export").click();
+    await settle();
+
+    const md = await zipNames();
+    const mdFolder = md.find((name) => name.endsWith(".md"))!.replace(/[^/]+$/, "");
+
+    expect(md).toEqual(
+      expect.arrayContaining([
+        `${mdFolder}images/`,
+        `${mdFolder}images/image-001.png`,
+        `${mdFolder}attachments/`,
+        `${mdFolder}attachments/cv.pdf`,
+      ]),
+    );
   });
 
   it("remembers the chats a ZIP held once it's on disk", async () => {

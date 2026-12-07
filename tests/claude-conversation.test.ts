@@ -460,6 +460,42 @@ describe("convertClaudeMessages", () => {
     ]);
   });
 
+  it("makes an uploaded PDF a file part by its original document, and lists a Word file by name", () => {
+    // From a dump of a real chat: "files", a PDF as "document" with
+    // its original, a Word file as "blob" with no address at all.
+    const question = message("human", [text("Check these.")], {
+      files: [
+        {
+          file_kind: "document",
+          file_uuid: "129fdc89-a41e-45f8-87fd-35976975608b",
+          file_name: "1791194345531.pdf",
+          thumbnail_asset: { url: `/api/${ORG_ID}/files/129fdc89/thumbnail` },
+          document_asset: {
+            url: `/api/${ORG_ID}/files/129fdc89/document_pdf`,
+            file_variant: "original",
+          },
+        },
+        {
+          file_kind: "document",
+          file_uuid: "f3",
+          file_name: "slides.pptx",
+          document_asset: { url: `/api/${ORG_ID}/files/f3/document_pdf`, file_variant: "converted" },
+        },
+        { file_kind: "blob", file_uuid: "f4", file_name: "New_CV.docx" },
+      ] as never,
+    });
+
+    expect(convertClaudeMessages([question])[0].parts).toEqual([
+      {
+        kind: "file",
+        file: { name: "1791194345531.pdf", url: `/api/${ORG_ID}/files/129fdc89/document_pdf` },
+      },
+      { kind: "text", text: "[Attachment: slides.pptx]" },
+      { kind: "text", text: "[Attachment: New_CV.docx]" },
+      { kind: "text", text: "Check these." },
+    ]);
+  });
+
   it("keeps pasted text in full, as a code block", () => {
     const question = message("human", [text("Why?")], {
       attachments: [

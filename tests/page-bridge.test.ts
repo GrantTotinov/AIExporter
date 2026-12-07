@@ -197,6 +197,70 @@ describe("page-bridge.ts conversation pages", () => {
     expect(requested(0).headers.get("authorization")).toBe("Bearer page-token");
   });
 
+  describe("an uploaded file", () => {
+    const FILE_ID = "file_00000000446c81f4ad046c852f848d06";
+
+    function answerFile(): void {
+      fetchMock.mockImplementation((input: unknown) =>
+        Promise.resolve(
+          String(input).startsWith("/backend-api/")
+            ? jsonResponse({
+                status: "success",
+                download_url: "https://files.oaiusercontent.com/file-abc?sig=1",
+                file_name: "Trip plan.pdf",
+              })
+            : new Response("%PDF-1.4 trip plan", {
+                headers: { "content-type": "application/pdf" },
+              }),
+        ),
+      );
+    }
+
+    it("downloads a PDF when any file is asked for", async () => {
+      answerFile();
+      sendToBridge({
+        type: "AIExporter_FILE_DOWNLOAD_REQUEST",
+        requestId: "pdf",
+        conversationId: CONVERSATION_ID,
+        fileId: FILE_ID,
+        scheme: "file-service",
+        anyFile: true,
+      });
+
+      const reply = await bridgeReply("pdf");
+
+      expect(reply.type).toBe("AIExporter_FILE_DOWNLOAD_RESPONSE");
+      expect(reply.imageFile).toEqual({
+        base64: btoa("%PDF-1.4 trip plan"),
+        fileName: "Trip plan.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 18,
+      });
+      expect(requested(0).url.pathname).toBe(`/backend-api/files/${FILE_ID}/download`);
+      // The file host gets no ChatGPT session.
+      expect(requested(1).url.hostname).toBe("files.oaiusercontent.com");
+      expect(fetchMock.mock.calls[1][1].credentials).toBe("omit");
+    });
+
+    it("still refuses a file that isn't a picture when a picture is asked for", async () => {
+      answerFile();
+      sendToBridge({
+        type: "AIExporter_FILE_DOWNLOAD_REQUEST",
+        requestId: "picture",
+        conversationId: CONVERSATION_ID,
+        fileId: FILE_ID,
+        scheme: "file-service",
+      });
+
+      const reply = await bridgeReply("picture");
+
+      expect(reply).toMatchObject({
+        type: "AIExporter_API_ERROR",
+        error: "ChatGPT returned a non-image attachment.",
+      });
+    });
+  });
+
   it("ignores a list request it can't build safely", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ items: [] })));
 

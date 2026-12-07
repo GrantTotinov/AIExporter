@@ -45,6 +45,10 @@ function withIsoTimes(): unknown {
 
 let answerWith: () => unknown = () => structuredClone(fixture.page);
 
+/* Uploaded files (not pictures) whose download the fake bridge fails */
+const failingFiles = new Set<string>();
+const PDF_BYTES = new TextEncoder().encode("%PDF-1.4 trip plan");
+
 /* Answers content.ts' bridge requests the way pageBridge.js does */
 function fakeBridge(): { downloads: string[]; ready: () => void } {
   const downloads: string[] = [];
@@ -65,6 +69,22 @@ function fakeBridge(): { downloads: string[]; ready: () => void } {
         requestId: message.requestId,
         data: answerWith(),
       });
+    } else if (message?.type === "AIExporter_FILE_DOWNLOAD_REQUEST" && message.anyFile) {
+      downloads.push(`${message.scheme}:${message.fileId} (any file)`);
+      answer(
+        failingFiles.has(message.fileId)
+          ? { type: "AIExporter_API_ERROR", requestId: message.requestId, error: "File not found" }
+          : {
+              type: "AIExporter_FILE_DOWNLOAD_RESPONSE",
+              requestId: message.requestId,
+              imageFile: {
+                base64: Buffer.from(PDF_BYTES).toString("base64"),
+                fileName: "plan.pdf",
+                mimeType: "application/pdf",
+                sizeBytes: PDF_BYTES.length,
+              },
+            },
+      );
     } else if (message?.type === "AIExporter_FILE_DOWNLOAD_REQUEST") {
       downloads.push(`${message.scheme}:${message.fileId}`);
       answer({
@@ -143,8 +163,82 @@ describe("ChatGPT conversation with UI components", () => {
 
   afterEach(() => {
     answerWith = () => structuredClone(fixture.page);
+    failingFiles.clear();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  /*
+   * Files uploaded with a message are in its metadata.attachments
+   * (from a dump of a real chat): id, name, mime_type, size. A
+   * picture is there too, but comes as an image part as well.
+   */
+  function withUploads(): unknown {
+    const page = structuredClone(fixture.page);
+
+    page.messages[0].metadata.attachments = [
+      { id: "file_00000000446c81f4ad046c852f848d06", size: 18, name: "Trip plan.pdf", mime_type: "application/pdf", source: "local" },
+      { id: "file_00000000d1ec82109d0dcbe2b60e208a", size: 32452, name: "Budget.docx", mime_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+      { id: "file_00000000aaaa8210b380a65a1549a2ec", size: 2048, name: "photo.png", mime_type: "image/png" },
+    ];
+
+    return page;
+  }
+
+  describe("uploaded files", () => {
+    it("saves each file under attachments/ and links it from the message", async () => {
+      answerWith = withUploads;
+      failingFiles.add("file_00000000d1ec82109d0dcbe2b60e208a");
+
+      const { messages, images, downloads } = await load(true);
+
+      expect(messages[0].content).toMatch(
+        /^\[Attachment: Trip_plan\.pdf\]\(attachments\/Trip_plan\.pdf\)\n\n\[Attachment: Budget\.docx\]\n\nI'm planning my first trip to Japan/,
+      );
+      expect(messages[0].attachmentPaths).toEqual(["attachments/Trip_plan.pdf"]);
+      expect(images).toContainEqual({
+        path: "attachments/Trip_plan.pdf",
+        mimeType: "application/pdf",
+        base64: Buffer.from(PDF_BYTES).toString("base64"),
+        sizeBytes: PDF_BYTES.length,
+      });
+      expect(images.map((file: any) => file.path)).not.toContain("attachments/Budget.docx");
+      // The picture isn't asked for as a file.
+      expect(downloads.filter((download: string) => download.endsWith("(any file)"))).toEqual([
+        "file-service:file_00000000446c81f4ad046c852f848d06 (any file)",
+        "file-service:file_00000000d1ec82109d0dcbe2b60e208a (any file)",
+      ]);
+    });
+
+    it("keeps only the files' names when files aren't included", async () => {
+      answerWith = withUploads;
+
+      const { messages, images, downloads } = await load(false);
+
+      expect(messages[0].content).toMatch(
+        /^\[Attachment: Trip plan\.pdf\]\n\n\[Attachment: Budget\.docx\]\n\nI'm planning/,
+      );
+      expect(messages[0].attachmentPaths).toBeUndefined();
+      expect(images).toEqual([]);
+      expect(downloads).toEqual([]);
+    });
+
+    it("exports a message that is only a file", async () => {
+      answerWith = () => {
+        const page = withUploads() as any;
+
+        page.messages[0].content.parts = [""];
+
+        return page;
+      };
+
+      const { messages } = await load(false);
+
+      expect(messages[0]).toMatchObject({
+        role: "user",
+        content: "[Attachment: Trip plan.pdf]\n\n[Attachment: Budget.docx]",
+      });
+    });
   });
 
   // The first test loads the whole content script, which takes
