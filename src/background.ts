@@ -20,6 +20,7 @@ import {
 import type { NotionBlock } from "./notion-blocks.ts";
 import { initI18n, t } from "./i18n.ts";
 import { decodeBase64, copyToArrayBuffer, encodeBlobBase64 } from "./zip.ts";
+import { uploadToCloudDestinations } from "./cloud-destinations.ts";
 import { asciiFileName, isSafeFileName } from "./file-names.ts";
 import {
   downloadByLink,
@@ -411,7 +412,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         pendingDownloadTabIds.set(downloadId, message.tabId);
       }
 
-      sendResponse({ success: true, data: { downloadId } });
+      // Saved to the cloud storage the person connected, too
+      const cloudErrors = await uploadToCloudDestinations({
+        name: message.filename.split(/[\\/]/).pop() ?? message.filename,
+        mimeType: message.mimeType,
+        bytes: decodeBase64(message.content),
+      }).catch((error: unknown) => [
+        error instanceof Error ? error.message : String(error),
+      ]);
+
+      sendResponse({
+        success: true,
+        data: { downloadId, ...(cloudErrors.length > 0 ? { cloudErrors } : {}) },
+      });
     } catch (error) {
       if (objectUrl) {
         revokeDownloadUrl(objectUrl);

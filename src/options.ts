@@ -8,6 +8,7 @@ import {
 } from "./settings.ts";
 import { initI18n, applyTranslations, getLocale, t } from "./i18n.ts";
 import { NOTION_HOST_PERMISSION } from "./notion.ts";
+import { drime } from "./cloud-destinations.ts";
 import { GITHUB_HOST_PERMISSIONS, type GitHubRepo } from "./github.ts";
 import { formatLabel } from "./format-labels.ts";
 import { CHAT_SITE_NAMES, isChatSite } from "./chat-sites.ts";
@@ -1768,6 +1769,95 @@ notionDisconnectButton.addEventListener("click", async () => {
     setNotionState({ kind: "disconnected" });
   }
 });
+
+/*
+ * ---------------------------------------------------------
+ * DRIME CLOUD
+ * ---------------------------------------------------------
+ *
+ * A pasted access token (see cloud-destinations.ts); once it's
+ * connected, background.ts saves every downloaded file there too.
+ * Like Notion, the hosts are asked for right in the click.
+ */
+const drimeStatus = document.getElementById("drime-status") as HTMLElement;
+const drimeDisconnectButton = document.getElementById(
+  "drime-disconnect",
+) as HTMLButtonElement;
+const drimeKeyPanel = document.getElementById("drime-key") as HTMLDivElement;
+const drimeTokenInput = document.getElementById("drime-token") as HTMLInputElement;
+const drimeTokenSaveButton = document.getElementById(
+  "drime-token-save",
+) as HTMLButtonElement;
+const drimeKeyError = document.getElementById("drime-key-error") as HTMLElement;
+
+async function renderDrime(): Promise<void> {
+  const account = await drime.account().catch(() => null);
+
+  drimeStatus.textContent =
+    account === null
+      ? t("options.notion.statusDisconnected")
+      : account
+        ? t("options.drime.statusConnected", { account })
+        : t("options.notion.statusConnectedNoName");
+  drimeStatus.classList.toggle("is-connected", account !== null);
+  drimeDisconnectButton.hidden = account === null;
+  drimeKeyPanel.hidden = account !== null;
+}
+
+function showDrimeError(message: string): void {
+  drimeKeyError.textContent = message;
+  drimeKeyError.hidden = message === "";
+}
+
+async function connectDrime(): Promise<void> {
+  const token = drimeTokenInput.value.trim();
+
+  if (token === "") {
+    drimeTokenInput.focus();
+    return;
+  }
+
+  // Asked for before anything is awaited: Firefox needs the click
+  const access = chrome.permissions
+    .request({ origins: drime.hostPermissions })
+    .catch(() => false);
+
+  showDrimeError("");
+  drimeTokenSaveButton.disabled = true;
+
+  try {
+    if (!(await access)) {
+      throw new Error(t("options.drime.permissionDenied"));
+    }
+
+    await drime.connect(token);
+    drimeTokenInput.value = "";
+    await renderDrime();
+  } catch (error) {
+    devError("AI Exporter: Drime token rejected", error);
+    showDrimeError(error instanceof Error ? error.message : String(error));
+  } finally {
+    drimeTokenSaveButton.disabled = false;
+  }
+}
+
+drimeTokenSaveButton.addEventListener("click", () => {
+  void connectDrime();
+});
+
+drimeTokenInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    void connectDrime();
+  }
+});
+
+drimeDisconnectButton.addEventListener("click", async () => {
+  await drime.disconnect();
+  await renderDrime();
+});
+
+void renderDrime();
 
 /*
  * ---------------------------------------------------------

@@ -1691,8 +1691,6 @@ selectorExportButton.addEventListener("click", async () => {
       settings.askWhereToSave,
       currentTabId,
     );
-
-    showToast(t("popup.toast.downloadStarted"));
   } catch (error) {
     devError("AI Exporter: download failed", error);
     showErrorToast(error, "popup.toast.downloadFailed");
@@ -1730,7 +1728,11 @@ async function withAttachments(
       };
 }
 
-/* Hands the file to background.ts to download (see the note above) */
+/*
+ * Hands the file to background.ts to download (see the note above),
+ * which saves it to the connected cloud storage too; then says the
+ * download started, or why the cloud copy failed.
+ */
 async function startDownload(
   blob: Blob,
   filename: string,
@@ -1751,6 +1753,14 @@ async function startDownload(
   }
 
   devLog("AI Exporter: download started", downloadResponse.data.downloadId);
+
+  const cloudErrors: unknown = downloadResponse.data.cloudErrors;
+
+  if (Array.isArray(cloudErrors) && cloudErrors.length > 0) {
+    showToast(cloudErrors.map(String).join(" "), "error");
+  } else {
+    showToast(t("popup.toast.downloadStarted"));
+  }
 }
 
 /*
@@ -1965,7 +1975,6 @@ collectionExportButton.addEventListener("click", async () => {
       settings.askWhereToSave,
       undefined,
     );
-    showToast(t("popup.toast.downloadStarted"));
   } catch (error) {
     devError("AI Exporter: collection download failed", error);
     showErrorToast(error, "popup.toast.downloadFailed");

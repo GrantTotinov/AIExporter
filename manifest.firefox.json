@@ -21,7 +21,9 @@
     "https://github.com/*",
     "https://api.github.com/*",
     "https://api.notion.com/*",
-    "https://*.googleusercontent.com/*"
+    "https://*.googleusercontent.com/*",
+    "https://app.drime.cloud/*",
+    "https://*.r2.cloudflarestorage.com/*"
   ],
   "background": {
     "scripts": ["background.js"],
