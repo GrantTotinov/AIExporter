@@ -1985,3 +1985,62 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
     });
   });
 });
+
+describe("background.ts: attachments the chat page can't read", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    githubAllowed = true;
+    await startBackground();
+  });
+
+  async function fetchAttachment(url: string): Promise<any> {
+    let response: any;
+
+    for (const listener of onMessageListeners) {
+      if (
+        listener(
+          { type: "FETCH_ATTACHMENT", url },
+          { id: runtimeId } as chrome.runtime.MessageSender,
+          (value) => {
+            response = value;
+          },
+        ) === true
+      ) {
+        await vi.waitFor(() => expect(response).toBeDefined());
+        return response;
+      }
+    }
+
+    return undefined;
+  }
+
+  it("downloads a Google image with the session once the host is allowed", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }),
+    );
+
+    const response = await fetchAttachment("https://lh3.googleusercontent.com/gg/cat");
+
+    expect(response).toEqual({
+      success: true,
+      data: { base64: "AQID", mimeType: "image/jpeg", sizeBytes: 3 },
+    });
+    expect(permissionsContains).toHaveBeenCalledWith({
+      origins: ["https://lh3.googleusercontent.com/*"],
+    });
+    expect(fetchMock.mock.calls[0][1]).toEqual({ method: "GET", credentials: "include" });
+  });
+
+  it("refuses any other host, and Google's without the permission", async () => {
+    expect((await fetchAttachment("https://evil.example/cat.png")).success).toBe(false);
+    expect((await fetchAttachment("https://docs.googleusercontent.com/x")).success).toBe(false);
+
+    githubAllowed = false;
+
+    expect(await fetchAttachment("https://lh3.googleusercontent.com/gg/cat")).toEqual({
+      success: false,
+      error: "AI Exporter isn't allowed to reach this host.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

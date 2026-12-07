@@ -2084,3 +2084,77 @@ chrome.storage.onChanged.addListener((changes, area) => {
 scheduleBackup().catch((error) => {
   devError("AI Exporter: couldn't schedule the backup", error);
 });
+
+/*
+ * ---------------------------------------------------------
+ * ATTACHMENTS THE CHAT PAGE CAN'T READ
+ * ---------------------------------------------------------
+ *
+ * Gemini's uploaded pictures need the person's Google session,
+ * and their host doesn't let the chat page read them with it; the
+ * extension can, once the person allowed AI Exporter to reach
+ * that host (an optional permission, asked for from the popup or
+ * the settings). Only Google's image hosts - the ones
+ * isGeminiImageUrl in gemini-conversation.ts accepts, written out
+ * again here since background.js and content.js share no module -
+ * and only up to the 8 MB a picture may have in an export.
+ */
+const ATTACHMENT_HOST_RE = /^lh\d+\.googleusercontent\.com$/;
+const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+
+export async function fetchAttachmentInBackground(
+  value: unknown,
+): Promise<{ base64: string; mimeType: string; sizeBytes: number }> {
+  let url: URL;
+
+  try {
+    url = new URL(typeof value === "string" ? value : "");
+  } catch {
+    throw new Error("Invalid attachment address.");
+  }
+
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !ATTACHMENT_HOST_RE.test(url.hostname)
+  ) {
+    throw new Error("Invalid attachment address.");
+  }
+
+  if (!(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))) {
+    throw new Error("AI Exporter isn't allowed to reach this host.");
+  }
+
+  const response = await fetch(url, { method: "GET", credentials: "include" });
+
+  if (!response.ok) {
+    throw new Error(`Download failed: ${response.status}`);
+  }
+
+  const blob = await response.blob();
+
+  if (blob.size === 0 || blob.size > MAX_ATTACHMENT_BYTES) {
+    throw new Error("The file is empty or larger than the 8 MB export limit.");
+  }
+
+  return {
+    base64: await encodeBlobBase64(blob),
+    mimeType: response.headers.get("content-type") ?? blob.type,
+    sizeBytes: blob.size,
+  };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type !== "FETCH_ATTACHMENT" || !isOwnExtensionSender(sender)) {
+    return false;
+  }
+
+  fetchAttachmentInBackground(message.url).then(
+    (data) => sendResponse({ success: true, data }),
+    (error) => sendResponse({ success: false, error: errorText(error) }),
+  );
+
+  return true;
+});

@@ -56,6 +56,11 @@ import {
   type GeminiPageTokens,
 } from "./gemini-conversation.ts";
 import {
+  bytesToBase64,
+  fetchAttachment,
+  type FetchedAttachment,
+} from "./attachment-fetcher.ts";
+import {
   parseChatGptConversationList,
   parseChatGptProjectList,
   type ConversationListPage,
@@ -2298,19 +2303,6 @@ async function fetchClaudeConversation(
   throw new Error("Claude could not find this conversation.");
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  const chunkSize = 0x8000;
-  let binary = "";
-
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(
-      ...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)),
-    );
-  }
-
-  return btoa(binary);
-}
-
 async function downloadClaudeImage(
   path: string,
 ): Promise<{ base64: string; mimeType: string; sizeBytes: number }> {
@@ -2578,66 +2570,29 @@ async function fetchGeminiTokens(
   return tokens;
 }
 
-async function downloadGeminiImage(
-  url: string,
-): Promise<{ base64: string; mimeType: string; sizeBytes: number }> {
-  /*
-   * The request can carry the person's Google session, so
-   * images are only ever requested from Google's image hosts.
-   */
-  if (!isGeminiImageUrl(url)) {
-    throw new Error(
-      "Gemini returned an image URL outside Google's image hosts.",
+/*
+ * The request can carry the person's Google session, so images
+ * are only ever requested from Google's image hosts. Gemini's
+ * uploads need that session but don't let the chat page read
+ * them, so the background page (when the person allowed it) and
+ * the picture on screen are tried too - see attachment-fetcher.ts.
+ */
+function downloadGeminiImage(
+  image: GeminiImage & { url: string },
+): Promise<FetchedAttachment> {
+  const urls = [image.url, ...(image.alternates ?? [])].filter(isGeminiImageUrl);
+
+  if (urls.length === 0) {
+    return Promise.reject(
+      new Error("Gemini returned an image URL outside Google's image hosts."),
     );
   }
 
-  let response: Response | undefined;
-  let lastError: unknown;
-
-  /*
-   * First without cookies - an image URL from the conversation
-   * usually works on its own, and a request that needs no
-   * session is the better one to make - then with the person's
-   * Google session if that one is refused.
-   */
-  for (const credentials of ["omit", "include"] as const) {
-    try {
-      const attempt = await fetch(url, { method: "GET", credentials });
-
-      if (attempt.ok) {
-        response = attempt;
-        break;
-      }
-
-      lastError = new Error(
-        `Gemini image download failed: ${attempt.status} ${attempt.statusText}`,
-      );
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  if (!response) {
-    throw lastError instanceof Error
-      ? lastError
-      : new Error("Gemini image download failed.");
-  }
-
-  if (Number(response.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) {
-    throw new Error("The image is larger than the 8 MB export limit.");
-  }
-
-  const bytes = new Uint8Array(await response.arrayBuffer());
-
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) {
-    throw new Error("The image is empty or larger than the 8 MB export limit.");
-  }
-
-  return {
-    base64: bytesToBase64(bytes),
-    mimeType: response.headers.get("content-type") ?? "",
-    sizeBytes: bytes.byteLength,
-  };
+  return fetchAttachment(urls, {
+    withSession: true,
+    background: true,
+    fromPage: true,
+  });
 }
 
 async function loadGeminiConversation(
@@ -2779,7 +2734,7 @@ async function loadGeminiConversation(
       const imageIndex = nextImageIndex++;
 
       pendingImage = limitImageRequests(async () => {
-        const downloaded = await downloadGeminiImage(image.url);
+        const downloaded = await downloadGeminiImage(image);
         const fileType = getImageFileType(image.fileName, downloaded.mimeType);
 
         if (!fileType) {
@@ -2827,14 +2782,14 @@ async function loadGeminiConversation(
               }
 
               const number = ++imageNumber;
-              const { url, fileName } = part.image;
+              const { url } = part.image;
 
               if (!url) {
                 return { text: "[Image attachment could not be downloaded]" };
               }
 
               try {
-                const imageFile = await getImageFile({ url, fileName });
+                const imageFile = await getImageFile({ ...part.image, url });
 
                 return {
                   text: `![Image ${number}](${imageFile.path})`,

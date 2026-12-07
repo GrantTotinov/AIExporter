@@ -908,6 +908,10 @@ async function loadConversationMessages(
 
     const sortedMessages = [...messages].sort((a, b) => a.order - b.order);
 
+    if (site === "gemini" && downloadImagesLocally) {
+      void hintGoogleImagesAccess(sortedMessages);
+    }
+
     return {
       messages: sortedMessages,
       images,
@@ -918,6 +922,40 @@ async function loadConversationMessages(
   } finally {
     stopProgress();
   }
+}
+
+/*
+ * A Gemini picture that couldn't be downloaded most likely needs
+ * Google's image server, which the person allows in the settings
+ * (see FETCH_ATTACHMENT in background.ts). The popup only says so:
+ * a permission prompt opened from here would close it, and the
+ * export with it, in Firefox.
+ */
+async function hintGoogleImagesAccess(messages: Message[]): Promise<void> {
+  if (
+    !messages.some((message) =>
+      message.content.includes("[Image attachment could not be downloaded]"),
+    )
+  ) {
+    return;
+  }
+
+  try {
+    if (
+      await chrome.permissions.contains({
+        origins: ["https://*.googleusercontent.com/*"],
+      })
+    ) {
+      return;
+    }
+  } catch {
+    return;
+  }
+
+  showToast(
+    t("popup.geminiImagesHint", { setting: t("options.images.title") }),
+    "error",
+  );
 }
 
 /*

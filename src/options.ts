@@ -94,6 +94,46 @@ const downloadImagesLocallyInput = document.getElementById(
   "downloadImagesLocally",
 ) as HTMLInputElement;
 
+/*
+ * Pictures uploaded to Gemini can only be read with the person's
+ * leave to reach Google's image server (an optional permission, see
+ * FETCH_ATTACHMENT in background.ts). The line asking for it shows
+ * while pictures are on and it isn't given yet; the browser asks
+ * right in the click, as Firefox wants.
+ */
+const GOOGLE_IMAGES_PERMISSION = { origins: ["https://*.googleusercontent.com/*"] };
+const googleImagesAccess = document.getElementById("googleImagesAccess");
+const googleImagesAccessButton = document.getElementById(
+  "googleImagesAccessButton",
+);
+
+async function showGoogleImagesAccess(): Promise<void> {
+  if (!googleImagesAccess) {
+    return;
+  }
+
+  let allowed = true;
+
+  try {
+    allowed = await chrome.permissions.contains(GOOGLE_IMAGES_PERMISSION);
+  } catch {
+    /* No permissions API: nothing to ask for. */
+  }
+
+  googleImagesAccess.hidden = allowed || !downloadImagesLocallyInput.checked;
+}
+
+googleImagesAccessButton?.addEventListener("click", () => {
+  void chrome.permissions
+    .request(GOOGLE_IMAGES_PERMISSION)
+    .catch(() => false)
+    .then(showGoogleImagesAccess);
+});
+
+downloadImagesLocallyInput.addEventListener("change", () => {
+  void showGoogleImagesAccess();
+});
+
 const includeSourcesInput = document.getElementById(
   "includeSources",
 ) as HTMLInputElement;
@@ -441,6 +481,7 @@ function applySettingsToForm(settings: Settings): void {
   askWhereToSaveInput.checked = settings.askWhereToSave;
   applyFileNameTemplateToForm(settings.fileNameTemplate);
   downloadImagesLocallyInput.checked = settings.downloadImagesLocally;
+  void showGoogleImagesAccess();
   includeSourcesInput.checked = settings.includeSources;
   includeThinkingInput.checked = settings.includeThinking;
   includeMessageDetailsInput.checked = settings.includeMessageDetails;

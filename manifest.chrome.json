@@ -21,7 +21,8 @@
   "optional_host_permissions": [
     "https://github.com/*",
     "https://api.github.com/*",
-    "https://api.notion.com/*"
+    "https://api.notion.com/*",
+    "https://*.googleusercontent.com/*"
   ],
   "background": {
     "service_worker": "background.js",
