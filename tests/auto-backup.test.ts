@@ -5,6 +5,7 @@ import {
   DEFAULT_BACKUP_CONFIG,
   backupConfig,
   backupFileBase,
+  backupFormat,
   backupTarget,
   buildBackupFiles,
   isBackupDue,
@@ -99,6 +100,17 @@ describe("the backup's settings", () => {
     expect(backupTarget({ ...DEFAULT_BACKUP_CONFIG, repo: "me/chats" })).toBe(
       backupTarget(DEFAULT_BACKUP_CONFIG),
     );
+  });
+
+  it("back up into Google Drive as Google Docs made from HTML, whatever file type was picked", () => {
+    const drive = backupConfig({ ...DEFAULT_BACKUP_CONFIG, target: "google-drive", format: "md" });
+
+    expect(drive.target).toBe("google-drive");
+    expect(backupFormat(drive)).toBe("html");
+    expect(backupFormat({ ...drive, target: "downloads" })).toBe("md");
+    // The file type doesn't make a new place in Drive: the same Docs
+    expect(backupTarget(drive)).toBe(backupTarget({ ...drive, format: "json" }));
+    expect(backupTarget(drive)).not.toBe(backupTarget({ ...drive, target: "downloads" }));
   });
 });
 

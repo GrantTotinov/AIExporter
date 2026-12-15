@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { fakeDrive } from "./fake-drive";
 
 /*
  * ---------------------------------------------------------
@@ -135,9 +136,16 @@ const fetchMock = vi.fn().mockRejectedValue(new Error("network disabled in test"
 let githubAllowed = true;
 const permissionsContains = vi.fn(async () => githubAllowed);
 
+/* Google's sign-in window (see cloud-destinations.ts) */
+const identityLaunchWebAuthFlow = vi.fn();
+
 vi.stubGlobal("chrome", {
   permissions: {
     contains: permissionsContains,
+  },
+  identity: {
+    getRedirectURL: () => "https://abcdefghijklmnop.chromiumapp.org/",
+    launchWebAuthFlow: identityLaunchWebAuthFlow,
   },
   runtime: {
     id: runtimeId,
@@ -1972,6 +1980,11 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
 
     const backUpNow = (): Promise<any> => dispatchMessage({ type: "BACKUP_RUN" });
 
+    /* The OAuth client a release build has (see GOOGLE_OAUTH) */
+    async function withGoogleClient(): Promise<void> {
+      (await import("../src/cloud-destinations")).GOOGLE_OAUTH.clientId = "client-1";
+    }
+
     it("saves the new chats of an open chat site into Downloads, once", async () => {
       const first = await backUpNow();
 
@@ -2080,6 +2093,99 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
           periodInMinutes: 30,
         }),
       );
+    });
+
+    it("keeps each chat in one Google Doc in Google Drive, updated in place", async () => {
+      const drive = fakeDrive();
+
+      await withGoogleClient();
+      fetchMock.mockImplementation(drive.fetch);
+      onTestFinished(() => {
+        fetchMock.mockReset().mockRejectedValue(new Error("network disabled in test"));
+      });
+      localStorageItems.autoBackup = {
+        ...(localStorageItems.autoBackup as object),
+        target: "google-drive",
+      };
+      localStorageItems.googleDrive = {
+        token: "tok1",
+        expiresAt: Date.now() + 60 * 60 * 1000,
+        account: "me@example.com",
+      };
+
+      expect(await backUpNow()).toMatchObject({ success: true, data: { saved: 1, failed: 0 } });
+
+      const [doc] = drive.documents();
+
+      expect(drive.folders().map((folder) => folder.name)).toEqual([
+        "AI Exporter backup",
+        "ChatGPT",
+      ]);
+      expect(doc).toMatchObject({
+        name: "2026-10-01-trip-ideas-2e3f4a5b",
+        mimeType: "application/vnd.google-apps.document",
+        uploadedAs: "text/html",
+        appProperties: { aiExporterChat: `chatgpt:${CHAT.id}` },
+      });
+      expect(doc.content).toContain("Where should I go?");
+      expect(localStorageItems.googleDriveBackupFiles).toEqual({ [`chatgpt:${CHAT.id}`]: doc.id });
+      expect(downloadsDownload).not.toHaveBeenCalled();
+
+      // The chat goes on: the same Doc gets its new content
+      const changed = { ...CHAT, updatedAt: CHAT.updatedAt + 60_000 };
+
+      tabsSendMessage.mockImplementation(async (tabId: number, message: { type: string }) => {
+        if (tabId !== 7) {
+          throw new Error("Could not establish connection. Receiving end does not exist.");
+        }
+
+        switch (message.type) {
+          case "AIEXPORTER_PING":
+            return { ok: true, host: "chatgpt.com" };
+          case "LIST_CONVERSATIONS_PAGE":
+            return { success: true, data: { conversations: [changed], nextCursor: null } };
+          case "LOAD_CONVERSATION":
+            return {
+              success: true,
+              data: {
+                messages: [...MESSAGES, { id: "3", role: "user", content: "And in May?", order: 2 }],
+                images: [],
+              },
+            };
+        }
+      });
+
+      expect(await backUpNow()).toMatchObject({ success: true, data: { saved: 1 } });
+      expect(drive.documents()).toHaveLength(1);
+      expect(drive.documents()[0].id).toBe(doc.id);
+      expect(drive.documents()[0].content).toContain("And in May?");
+    });
+
+    it("says to connect Google Drive, or to sign in again, under Last backup", async () => {
+      localStorageItems.autoBackup = {
+        ...(localStorageItems.autoBackup as object),
+        target: "google-drive",
+      };
+
+      expect((await backUpNow()).data.error).toBe(
+        "Google Drive isn't connected. Connect it in Settings.",
+      );
+      expect(tabsQuery).not.toHaveBeenCalled();
+
+      // Signed in, but the hour is up and Google wants the person
+      await withGoogleClient();
+      localStorageItems.googleDrive = { token: "old", expiresAt: 0, account: "me@example.com" };
+      identityLaunchWebAuthFlow.mockRejectedValueOnce(new Error("User interaction required."));
+
+      const response = await backUpNow();
+
+      expect(response.data.error).toBe("Google Drive needs you to sign in again.");
+      expect(identityLaunchWebAuthFlow).toHaveBeenCalledWith(
+        expect.objectContaining({ interactive: false }),
+      );
+      expect(localStorageItems.autoBackupStatus).toMatchObject({
+        error: "Google Drive needs you to sign in again.",
+      });
     });
 
     it("says to choose a repository before saving into GitHub", async () => {

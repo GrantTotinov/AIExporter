@@ -1,8 +1,16 @@
-import { loadSettings } from "./settings.ts";
+import { loadSettings, type Settings } from "./settings.ts";
 import { initI18n, applyTranslations, getLocale, t } from "./i18n.ts";
 import { stripMarkdown } from "./markdown-strip.ts";
 import { stripNotes } from "./source-notes.ts";
-import { encodeBlobBase64 } from "./zip.ts";
+import { copyToArrayBuffer, decodeBase64, encodeBlobBase64 } from "./zip.ts";
+import {
+  DRIVE_FOLDER,
+  DriveSignInError,
+  googleDrive,
+  saveToGoogleDrive,
+  type DriveFile,
+} from "./cloud-destinations.ts";
+import { formatLabel } from "./format-labels.ts";
 import {
   buildDocumentBlob,
   fileExtension,
@@ -79,9 +87,12 @@ const NEW_REPOSITORY_URL = "https://github.com/new";
 const EXPORT_FORMAT_KEY = "popupExportFormat";
 const GITHUB_REPO_KEY = "popupGithubRepo";
 const NOTION_PAGE_KEY = "popupNotionPage";
+const DRIVE_MODE_KEY = "popupDriveMode";
 
 /* Where a saved Notion page may be opened from the popup */
 const NOTION_URL_PATTERN = /^https:\/\/(?:[a-z0-9-]+\.)*notion\.(?:so|site|com)\//;
+/* ...and a file saved to Google Drive */
+const DRIVE_URL_PATTERN = /^https:\/\/(?:docs|drive)\.google\.com\//;
 
 const TOAST_MS = 2500;
 /* Errors stay up longer: there's more to read, and it matters */
@@ -264,6 +275,9 @@ const selectorExportLabel = document.getElementById(
 const selectorGithubButton = document.getElementById(
   "selector-github-button",
 ) as HTMLButtonElement;
+const selectorDriveButton = document.getElementById(
+  "selector-drive-button",
+) as HTMLButtonElement;
 const selectorNotionButton = document.getElementById(
   "selector-notion-button",
 ) as HTMLButtonElement;
@@ -416,6 +430,44 @@ const notionSaveLabel = document.getElementById(
 ) as HTMLSpanElement;
 
 /* Toast (on-screen feedback for button actions) */
+/* "Save to Google Drive" screen */
+const driveView = document.getElementById("drive-view") as HTMLElement;
+const drivePanelCancelButton = document.getElementById(
+  "drive-panel-cancel",
+) as HTMLButtonElement;
+const driveTitle = document.getElementById("drive-title") as HTMLHeadingElement;
+const driveState = document.getElementById("drive-state") as HTMLDivElement;
+const driveStateIconUse = document.getElementById(
+  "drive-state-icon-use",
+) as unknown as SVGUseElement;
+const driveStateTitle = document.getElementById(
+  "drive-state-title",
+) as HTMLParagraphElement;
+const driveStateText = document.getElementById(
+  "drive-state-text",
+) as HTMLParagraphElement;
+const driveStateAction = document.getElementById(
+  "drive-state-action",
+) as HTMLButtonElement;
+const driveStateActionIcon = document.getElementById(
+  "drive-state-action-icon",
+) as unknown as SVGUseElement;
+const driveStateActionLabel = document.getElementById(
+  "drive-state-action-label",
+) as HTMLSpanElement;
+const driveStateSecondary = document.getElementById(
+  "drive-state-secondary",
+) as HTMLButtonElement;
+const driveForm = document.getElementById("drive-form") as HTMLDivElement;
+const driveFileLabel = document.getElementById("drive-file-label") as HTMLSpanElement;
+const driveFolderName = document.getElementById("drive-folder-name") as HTMLSpanElement;
+const driveModeHint = document.getElementById("drive-mode-hint") as HTMLParagraphElement;
+const driveFooter = document.getElementById("drive-footer") as HTMLElement;
+const drivePanelSaveButton = document.getElementById(
+  "drive-panel-save",
+) as HTMLButtonElement;
+const driveSaveLabel = document.getElementById("drive-save-label") as HTMLSpanElement;
+
 const toast = document.getElementById("toast") as HTMLDivElement;
 const toastText = document.getElementById("toast-text") as HTMLSpanElement;
 
@@ -465,25 +517,29 @@ let notionLoadId = 0;
 let notionStateActionHandler: (() => void) | null = null;
 let notionStateSecondaryHandler: (() => void) | null = null;
 
+let driveStateActionHandler: (() => void) | null = null;
+let driveStateSecondaryHandler: (() => void) | null = null;
+
 /*
  * ---------------------------------------------------------
  * SCREENS
  * ---------------------------------------------------------
  *
- * The popup has four screens: the main one, "Save as a file"
- * (pick the messages and a file type), "Save to GitHub" and
- * "Save to Notion".
+ * The popup's screens: the main one, "Save as a file" (pick the
+ * messages and a file type), "Save to GitHub", "Save to Notion",
+ * "Save to Google Drive" and the collection.
  * One shows at a time. The last two take the popup's full
  * height (body.is-full), so a long message list scrolls inside
  * them while their buttons stay in view.
  */
-type ScreenName = "main" | "export" | "github" | "notion" | "collection";
+type ScreenName = "main" | "export" | "github" | "notion" | "drive" | "collection";
 
 const screens: Record<ScreenName, HTMLElement> = {
   main: mainView,
   export: exportView,
   github: githubView,
   notion: notionView,
+  drive: driveView,
   collection: collectionView,
 };
 
@@ -505,7 +561,9 @@ function showScreen(name: ScreenName): void {
         ? githubTitle
         : name === "notion"
           ? notionTitle
-          : name === "collection"
+          : name === "drive"
+            ? driveTitle
+            : name === "collection"
             ? collectionTitle
             : exportButton;
 
@@ -526,12 +584,16 @@ notionPanelCancelButton.addEventListener("click", () => {
   showScreen("export");
 });
 
+drivePanelCancelButton.addEventListener("click", () => {
+  showScreen("export");
+});
+
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || busy || githubConfirm.open) {
     return;
   }
 
-  if (currentScreen === "github" || currentScreen === "notion") {
+  if (currentScreen === "github" || currentScreen === "notion" || currentScreen === "drive") {
     event.preventDefault();
     githubLoadId++;
     notionLoadId++;
@@ -622,6 +684,9 @@ function updateButtons(): void {
   selectorExportButton.disabled = busy || selectedCount === 0;
   selectorGithubButton.disabled = busy || selectedCount === 0;
   selectorNotionButton.disabled = busy || selectedCount === 0;
+  selectorDriveButton.disabled = busy || selectedCount === 0;
+  drivePanelSaveButton.disabled = busy;
+  drivePanelCancelButton.disabled = busy;
   selectorCollectionButton.disabled = busy || selectedCount === 0;
   githubPanelSaveButton.disabled = busy || githubRepoSelect.value === "";
   notionPanelSaveButton.disabled = busy || notionPageSelect.value === "";
@@ -1574,6 +1639,102 @@ exportButton.addEventListener("click", async () => {
  * DOWNLOAD
  * ---------------------------------------------------------
  */
+/*
+ * The file "Download" saves for the chosen messages - and the one
+ * "Keep as a file" puts in Google Drive.
+ */
+async function buildChosenExport(
+  chosen: Message[],
+  format: ExportFormat,
+  settings: Settings,
+): Promise<{ blob: Blob; filename: string }> {
+  const now = new Date();
+  const filename = buildFilename(
+    currentTabTitle,
+    currentTabUrl,
+    format,
+    settings.fileNameTemplate,
+    now,
+  );
+  let downloadFilename = filename;
+  let blob: Blob;
+
+  if (isDocumentFormat(format)) {
+    /*
+     * PDF, Word and HTML files embed their images in the
+     * document itself (see file-export.ts), so there's no
+     * separate images/ folder to bundle into a ZIP the way the
+     * other formats do - the download always stands alone.
+     */
+    const files = getSelectedImageFiles(chosen);
+
+    blob = await buildDocumentBlob(
+      format,
+      chosen,
+      files,
+      settings,
+      currentTabTitle,
+      currentTabUrl,
+    );
+
+    // A chat too long for one picture comes as a ZIP of them.
+    if (fileExtension(format, blob) === "zip") {
+      downloadFilename = buildFilename(
+        currentTabTitle,
+        currentTabUrl,
+        "zip",
+        settings.fileNameTemplate,
+        now,
+      );
+    } else {
+      ({ blob, filename: downloadFilename } = await withAttachments(
+        blob,
+        downloadFilename,
+        files,
+        () =>
+          buildFilename(
+            currentTabTitle,
+            currentTabUrl,
+            "zip",
+            settings.fileNameTemplate,
+            now,
+          ),
+      ));
+    }
+  } else {
+    const markdown = await buildMarkdownFromMessages(chosen, {
+      tabTitle: currentTabTitle,
+      tabUrl: currentTabUrl,
+      properties: format === "md",
+      notes: format === "md" ? "footnotes" : "brackets",
+    });
+
+    const { content, mimeType } = buildContentForFormat(
+      format,
+      markdown,
+      chosen,
+      settings,
+    );
+
+    const selectedImages = getSelectedImageFiles(chosen);
+
+    if (selectedImages.length > 0) {
+      downloadFilename = buildFilename(
+        currentTabTitle,
+        currentTabUrl,
+        "zip",
+        settings.fileNameTemplate,
+        now,
+      );
+      blob = createExportZipBlob(content, filename, selectedImages);
+    } else {
+      blob = new Blob([content], { type: mimeType });
+    }
+  }
+
+  return { blob, filename: downloadFilename };
+}
+
 selectorExportButton.addEventListener("click", async () => {
   const chosen = getSelectedMessages();
 
@@ -1591,89 +1752,11 @@ selectorExportButton.addEventListener("click", async () => {
     await waitForPaint();
 
     const settings = await loadSettings();
-    const now = new Date();
-    const filename = buildFilename(
-      currentTabTitle,
-      currentTabUrl,
+    const { blob, filename: downloadFilename } = await buildChosenExport(
+      chosen,
       format,
-      settings.fileNameTemplate,
-      now,
+      settings,
     );
-    let downloadFilename = filename;
-    let blob: Blob;
-
-    if (isDocumentFormat(format)) {
-      /*
-       * PDF, Word and HTML files embed their images in the
-       * document itself (see file-export.ts), so there's no
-       * separate images/ folder to bundle into a ZIP the way the
-       * other formats do - the download always stands alone.
-       */
-      const files = getSelectedImageFiles(chosen);
-
-      blob = await buildDocumentBlob(
-        format,
-        chosen,
-        files,
-        settings,
-        currentTabTitle,
-        currentTabUrl,
-      );
-
-      // A chat too long for one picture comes as a ZIP of them.
-      if (fileExtension(format, blob) === "zip") {
-        downloadFilename = buildFilename(
-          currentTabTitle,
-          currentTabUrl,
-          "zip",
-          settings.fileNameTemplate,
-          now,
-        );
-      } else {
-        ({ blob, filename: downloadFilename } = await withAttachments(
-          blob,
-          downloadFilename,
-          files,
-          () =>
-            buildFilename(
-              currentTabTitle,
-              currentTabUrl,
-              "zip",
-              settings.fileNameTemplate,
-              now,
-            ),
-        ));
-      }
-    } else {
-      const markdown = await buildMarkdownFromMessages(chosen, {
-        tabTitle: currentTabTitle,
-        tabUrl: currentTabUrl,
-        properties: format === "md",
-        notes: format === "md" ? "footnotes" : "brackets",
-      });
-
-      const { content, mimeType } = buildContentForFormat(
-        format,
-        markdown,
-        chosen,
-        settings,
-      );
-
-      const selectedImages = getSelectedImageFiles(chosen);
-
-      if (selectedImages.length > 0) {
-        downloadFilename = buildFilename(
-          currentTabTitle,
-          currentTabUrl,
-          "zip",
-          settings.fileNameTemplate,
-          now,
-        );
-        blob = createExportZipBlob(content, filename, selectedImages);
-      } else {
-        blob = new Blob([content], { type: mimeType });
-      }
-    }
 
     /*
      * The actual chrome.downloads.download() call happens in
@@ -2705,6 +2788,297 @@ async function saveToNotion(): Promise<void> {
 
 notionPanelSaveButton.addEventListener("click", () => {
   void saveToNotion();
+});
+
+/*
+ * ---------------------------------------------------------
+ * "SAVE TO GOOGLE DRIVE" SCREEN
+ * ---------------------------------------------------------
+ *
+ * Saves the selected messages into the person's own Google Drive,
+ * in "AI Exporter/<site>" (see GOOGLE DRIVE in
+ * cloud-destinations.ts): as a Google Doc, which Drive makes from
+ * the Word export - its formulas become Docs equations, its
+ * pictures stay in - or kept as the very file "Download" saves.
+ */
+type DriveState =
+  | { kind: "not-connected" }
+  | { kind: "sign-in" }
+  | { kind: "saved"; folder: string; url: string | null };
+
+function driveFolderPath(): string[] {
+  return chatSite ? [DRIVE_FOLDER, CHAT_SITE_NAMES[chatSite]] : [DRIVE_FOLDER];
+}
+
+function driveMode(): "doc" | "file" {
+  return document.querySelector<HTMLInputElement>('input[name="drive-mode"]:checked')
+    ?.value === "file"
+    ? "file"
+    : "doc";
+}
+
+function driveStateContent(state: DriveState): {
+  icon: string;
+  title: string;
+  text: string;
+  action?: GithubStateAction;
+  secondary?: { label: string; run: () => void };
+} {
+  const openSettings = {
+    icon: "i-settings",
+    label: t("popup.drive.openSettings"),
+    run: () => openTab(chrome.runtime.getURL("options.html#google-drive")),
+  };
+
+  switch (state.kind) {
+    case "not-connected":
+      return {
+        icon: "i-cloud",
+        title: t("popup.drive.notConnectedTitle"),
+        text: t("popup.drive.notConnectedText"),
+        action: openSettings,
+      };
+    case "sign-in":
+      return {
+        icon: "i-alert",
+        title: t("drive.error.signIn"),
+        text: t("popup.drive.signInText"),
+        action: { icon: "i-user", label: t("popup.drive.signIn"), run: () => void signInAgain() },
+      };
+    case "saved": {
+      const { url } = state;
+
+      return {
+        icon: "i-check-circle",
+        title: t("popup.drive.savedTitle"),
+        text: t("popup.drive.savedText", { folder: state.folder }),
+        action: url
+          ? { icon: "i-external", label: t("popup.drive.view"), run: () => openTab(url) }
+          : undefined,
+        secondary: { label: t("popup.github.done"), run: () => showScreen("main") },
+      };
+    }
+  }
+}
+
+function showDriveState(state: DriveState): void {
+  const content = driveStateContent(state);
+
+  driveState.hidden = false;
+  driveForm.hidden = true;
+  driveFooter.hidden = true;
+  driveState.dataset.tone =
+    state.kind === "sign-in" ? "error" : state.kind === "saved" ? "success" : "";
+  driveStateIconUse.setAttribute("href", `#${content.icon}`);
+  driveStateTitle.textContent = content.title;
+  driveStateText.textContent = content.text;
+  driveStateText.hidden = content.text === "";
+
+  driveStateAction.hidden = !content.action;
+  driveStateAction.disabled = false;
+  driveStateActionHandler = content.action?.run ?? null;
+
+  if (content.action) {
+    driveStateActionIcon.setAttribute("href", `#${content.action.icon}`);
+    driveStateActionLabel.textContent = content.action.label;
+  }
+
+  driveStateSecondary.hidden = !content.secondary;
+  driveStateSecondaryHandler = content.secondary?.run ?? null;
+  driveStateSecondary.textContent = content.secondary?.label ?? "";
+}
+
+function showDriveForm(): void {
+  driveState.hidden = true;
+  driveForm.hidden = false;
+  driveFooter.hidden = false;
+  driveFolderName.textContent = driveFolderPath().join(" / ");
+  driveFileLabel.textContent = t("popup.drive.file", {
+    format: formatLabel(getSelectedFormat()),
+  });
+  driveModeHint.textContent = t(
+    driveMode() === "doc" ? "popup.drive.docHint" : "popup.drive.fileHint",
+  );
+  updateButtons();
+}
+
+driveStateAction.addEventListener("click", () => {
+  driveStateActionHandler?.();
+});
+
+driveStateSecondary.addEventListener("click", () => {
+  driveStateSecondaryHandler?.();
+});
+
+driveForm.addEventListener("change", () => {
+  showDriveForm();
+});
+
+/*
+ * Google's sign-in window closes the popup, so background.ts signs
+ * in; a popup still open then goes on to the form.
+ */
+async function signInAgain(): Promise<void> {
+  driveStateAction.disabled = true;
+
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "GOOGLE_DRIVE_SIGN_IN" });
+
+    if (!response?.success) {
+      throw new Error(response?.error ?? t("drive.error.signIn"));
+    }
+
+    showDriveForm();
+  } catch (error) {
+    showErrorToast(error, "popup.toast.driveSaveFailed");
+    driveStateAction.disabled = false;
+  }
+}
+
+selectorDriveButton.addEventListener("click", async () => {
+  if (getSelectedMessages().length === 0) {
+    return;
+  }
+
+  showScreen("drive");
+
+  const [account, stored] = await Promise.all([
+    googleDrive.account().catch(() => null),
+    chrome.storage.local.get([DRIVE_MODE_KEY]).catch(() => ({}) as Record<string, unknown>),
+  ]);
+  const remembered = document.querySelector<HTMLInputElement>(
+    `input[name="drive-mode"][value="${stored[DRIVE_MODE_KEY] === "file" ? "file" : "doc"}"]`,
+  );
+
+  if (remembered) {
+    remembered.checked = true;
+  }
+
+  if (account === null) {
+    showDriveState({ kind: "not-connected" });
+  } else {
+    showDriveForm();
+  }
+});
+
+/*
+ * The chat as a Google Doc, made from the Word export. Files the
+ * person uploaded to the chat go first, into "<name> (files)"
+ * beside it, so the Doc links to them in Drive rather than to a
+ * ZIP's attachments/ folder.
+ */
+async function saveChatAsGoogleDoc(
+  chosen: Message[],
+  settings: Settings,
+  folder: string[],
+): Promise<DriveFile> {
+  const files = getSelectedImageFiles(chosen);
+  const name = buildFilename(
+    currentTabTitle,
+    currentTabUrl,
+    "docx",
+    settings.fileNameTemplate,
+  ).replace(/\.docx$/i, "");
+  const links = new Map<string, string>();
+
+  for (const file of files) {
+    if (!file.path.startsWith("attachments/")) {
+      continue;
+    }
+
+    const uploaded = await saveToGoogleDrive({
+      folder: [...folder, `${name} (files)`],
+      name: file.path.slice("attachments/".length),
+      blob: new Blob([copyToArrayBuffer(decodeBase64(file.base64))], {
+        type: file.mimeType,
+      }),
+    });
+
+    links.set(
+      file.path,
+      uploaded.webViewLink ?? `https://drive.google.com/file/d/${uploaded.id}/view`,
+    );
+  }
+
+  const messages = chosen.map((message) => ({
+    ...message,
+    content: [...links].reduce(
+      (content, [path, url]) => content.replaceAll(`](${path})`, `](${url})`),
+      message.content,
+    ),
+  }));
+  const blob = await buildDocumentBlob(
+    "docx",
+    messages,
+    files.filter((file) => !links.has(file.path)),
+    settings,
+    currentTabTitle,
+    currentTabUrl,
+  );
+
+  return saveToGoogleDrive({ folder, name, blob, convert: true });
+}
+
+async function saveToDrive(): Promise<void> {
+  const chosen = getSelectedMessages();
+  const mode = driveMode();
+  const folder = driveFolderPath();
+
+  if (chosen.length === 0) {
+    return;
+  }
+
+  drivePanelSaveButton.classList.add("is-busy");
+  driveSaveLabel.textContent = t("popup.github.saving");
+  setBusy(true);
+
+  try {
+    await waitForPaint();
+
+    const settings = await loadSettings();
+    let saved: DriveFile;
+
+    if (mode === "doc") {
+      saved = await saveChatAsGoogleDoc(chosen, settings, folder);
+    } else {
+      const { blob, filename } = await buildChosenExport(
+        chosen,
+        getSelectedFormat(),
+        settings,
+      );
+
+      saved = await saveToGoogleDrive({ folder, name: filename, blob });
+    }
+
+    const url = saved.webViewLink ?? "";
+
+    showDriveState({
+      kind: "saved",
+      folder: folder.join(" / "),
+      url: DRIVE_URL_PATTERN.test(url) ? url : null,
+    });
+    driveStateAction.focus({ preventScroll: true });
+
+    void chrome.storage.local.set({ [DRIVE_MODE_KEY]: mode }).catch(() => undefined);
+
+    openExportSuccess();
+  } catch (error) {
+    devError("AI Exporter: Google Drive save failed", error);
+
+    if (error instanceof DriveSignInError) {
+      showDriveState({ kind: "sign-in" });
+    } else {
+      showErrorToast(error, "popup.toast.driveSaveFailed");
+    }
+  } finally {
+    drivePanelSaveButton.classList.remove("is-busy");
+    driveSaveLabel.textContent = t("popup.drive.save");
+    setBusy(false);
+  }
+}
+
+drivePanelSaveButton.addEventListener("click", () => {
+  void saveToDrive();
 });
 
 /*

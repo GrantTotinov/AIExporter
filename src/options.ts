@@ -8,12 +8,13 @@ import {
 } from "./settings.ts";
 import { initI18n, applyTranslations, getLocale, t } from "./i18n.ts";
 import { NOTION_HOST_PERMISSION } from "./notion.ts";
-import { drime } from "./cloud-destinations.ts";
+import { drime, googleDrive } from "./cloud-destinations.ts";
 import { GITHUB_HOST_PERMISSIONS, type GitHubRepo } from "./github.ts";
 import { formatLabel } from "./format-labels.ts";
 import { CHAT_SITE_NAMES, isChatSite } from "./chat-sites.ts";
 import {
   BACKUP_CONFIG_KEY,
+  BACKUP_FOLDER,
   BACKUP_FORMATS,
   BACKUP_STATUS_KEY,
   DEFAULT_BACKUP_CONFIG,
@@ -330,6 +331,9 @@ const backupRepoInput = document.getElementById("backupRepo") as HTMLSelectEleme
 const backupRepoNote = document.getElementById(
   "backupRepoNote",
 ) as HTMLParagraphElement;
+const backupDriveRow = document.getElementById("backupDriveRow") as HTMLDivElement;
+const backupDriveNote = document.getElementById("backupDriveNote") as HTMLElement;
+const backupFormatRow = document.getElementById("backupFormatRow") as HTMLDivElement;
 const backupFormatInput = document.getElementById(
   "backupFormat",
 ) as HTMLSelectElement;
@@ -596,8 +600,8 @@ settingsRoot.addEventListener("input", (event) => {
 settingsRoot.addEventListener("change", (event) => {
   const target = event.target;
 
-  // Saved apart from the settings (see AUTOMATIC BACKUP below)
-  if (backupCard.contains(target as Node)) {
+  // Saved apart from the settings (see AUTOMATIC BACKUP and GOOGLE DRIVE below)
+  if (backupCard.contains(target as Node) || driveCard.contains(target as Node)) {
     return;
   }
 
@@ -667,6 +671,7 @@ function renderTranslations(): void {
   renderGithub();
   renderNotion();
   renderBackup();
+  void renderDrive();
   void renderShortcuts();
   applySearch();
 }
@@ -1861,6 +1866,115 @@ void renderDrime();
 
 /*
  * ---------------------------------------------------------
+ * GOOGLE DRIVE
+ * ---------------------------------------------------------
+ *
+ * Signs in with Google right here (see GOOGLE DRIVE in
+ * cloud-destinations.ts). The click asks the browser for Google's
+ * API host and - in Chrome and Edge, where it's optional - for its
+ * sign-in API. Once connected, the person can have every download
+ * copied there too, the way Drime Cloud does.
+ */
+const driveCard = document.getElementById("google-drive") as HTMLElement;
+const driveStatus = document.getElementById("drive-status") as HTMLElement;
+const driveConnectButton = document.getElementById("drive-connect") as HTMLButtonElement;
+const driveDisconnectButton = document.getElementById(
+  "drive-disconnect",
+) as HTMLButtonElement;
+const driveErrorRow = document.getElementById("drive-error-row") as HTMLDivElement;
+const driveError = document.getElementById("drive-error") as HTMLElement;
+const driveCopiesRow = document.getElementById("drive-copies-row") as HTMLDivElement;
+const driveCopiesInput = document.getElementById("driveCopies") as HTMLInputElement;
+
+/* null until known, and while not connected */
+let driveAccount: string | null = null;
+
+async function renderDrive(): Promise<void> {
+  driveAccount = await googleDrive.account().catch(() => null);
+
+  driveStatus.textContent =
+    driveAccount === null
+      ? t("options.notion.statusDisconnected")
+      : driveAccount
+        ? t("options.drime.statusConnected", { account: driveAccount })
+        : t("options.notion.statusConnectedNoName");
+  driveStatus.classList.toggle("is-connected", driveAccount !== null);
+  driveConnectButton.hidden = driveAccount !== null;
+  driveDisconnectButton.hidden = driveAccount === null;
+  driveCopiesRow.hidden = driveAccount === null;
+  driveCopiesInput.checked =
+    driveAccount !== null && (await googleDrive.copiesDownloads?.().catch(() => false)) === true;
+  renderBackupDrive();
+}
+
+function showDriveError(message: string): void {
+  driveError.textContent = message;
+  driveErrorRow.hidden = message === "";
+}
+
+async function connectDrive(): Promise<void> {
+  /*
+   * Chrome and Edge ask for the sign-in API ("identity") with the
+   * host; Firefox can't, so its manifest needs it among the
+   * permissions, and a build without it can't sign in.
+   */
+  const identity =
+    Boolean(chrome.identity) ||
+    Boolean(chrome.runtime.getManifest().optional_permissions?.includes("identity"));
+  // Asked for before anything is awaited: Firefox needs the click
+  const access = identity
+    ? chrome.permissions
+        .request({
+          origins: googleDrive.hostPermissions,
+          ...(chrome.identity ? {} : { permissions: ["identity"] }),
+        })
+        .catch(() => false)
+    : Promise.resolve(false);
+
+  showDriveError("");
+  driveConnectButton.disabled = true;
+
+  try {
+    if (!identity) {
+      throw new Error(t("drive.error.notSetUp"));
+    }
+
+    if (!(await access)) {
+      throw new Error(t("options.drive.permissionDenied"));
+    }
+
+    await googleDrive.connect();
+    await renderDrive();
+  } catch (error) {
+    devError("AI Exporter: Google Drive sign-in failed", error);
+    showDriveError(error instanceof Error ? error.message : String(error));
+  } finally {
+    driveConnectButton.disabled = false;
+  }
+}
+
+driveConnectButton.addEventListener("click", () => {
+  void connectDrive();
+});
+
+driveDisconnectButton.addEventListener("click", async () => {
+  showDriveError("");
+  await googleDrive.disconnect();
+  await renderDrive();
+});
+
+driveCopiesInput.addEventListener("change", async () => {
+  try {
+    await googleDrive.setCopiesDownloads(driveCopiesInput.checked);
+    showToast(t("options.saved"));
+  } catch (error) {
+    devError("AI Exporter: saving the Google Drive setting failed", error);
+    showToast(t("options.saveFailed"), "error");
+  }
+});
+
+/*
+ * ---------------------------------------------------------
  * AUTOMATIC BACKUP
  * ---------------------------------------------------------
  *
@@ -1899,7 +2013,27 @@ function renderBackup(): void {
   backupFormatInput.value = backup.format;
   backupFormatDesc.textContent = t(`popup.formatHint.${backup.format}`);
   renderBackupRepos();
+  renderBackupDrive();
   renderBackupStatus();
+}
+
+/* Google Drive always gets Google Docs: no file type to pick */
+function renderBackupDrive(): void {
+  backupDriveRow.hidden = backup.target !== "google-drive";
+  backupFormatRow.hidden = backup.target === "google-drive";
+
+  if (driveAccount === null) {
+    const link = document.createElement("a");
+
+    link.href = "#google-drive";
+    link.textContent = t("options.backup.drive.connectLink");
+    backupDriveNote.replaceChildren(`${t("options.backup.drive.connect")} `, link);
+    return;
+  }
+
+  backupDriveNote.textContent = t("options.backup.drive.note", {
+    folder: `${BACKUP_FOLDER}/…`,
+  });
 }
 
 function renderBackupRepos(): void {

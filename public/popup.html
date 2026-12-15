@@ -1788,6 +1788,16 @@
           d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"
         />
       </symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24">
+        <path
+          d="M7.2 18.5h10.3a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1a4.75 4.75 0 0 0 .6 9.4z"
+        />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path
+          d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"
+        />
+      </symbol>
       <symbol id="i-lock" viewBox="0 0 24 24">
         <rect x="5" y="10.5" width="14" height="10" rx="2" />
         <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
@@ -2391,6 +2401,14 @@
         <button
           type="button"
           class="button button--quiet button--block"
+          id="selector-drive-button"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-cloud" /></svg>
+          <span data-i18n="popup.selector.drive">Save to Google Drive instead</span>
+        </button>
+        <button
+          type="button"
+          class="button button--quiet button--block"
           id="selector-collection-button"
         >
           <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
@@ -2718,6 +2736,122 @@
           <span class="spinner" aria-hidden="true"></span>
           <span id="notion-save-label" data-i18n="popup.notion.save"
             >Save to Notion</span
+          >
+        </button>
+      </footer>
+    </section>
+
+    <!-- ============== SAVE TO GOOGLE DRIVE ============== -->
+    <section
+      class="screen"
+      id="drive-view"
+      aria-labelledby="drive-title"
+      hidden
+    >
+      <header class="screen-header">
+        <button
+          type="button"
+          class="back-button"
+          id="drive-panel-cancel"
+          aria-label="Back"
+          data-i18n-aria-label="popup.back"
+          data-i18n-title="popup.back"
+        >
+          <svg class="icon" aria-hidden="true">
+            <use href="#i-arrow-left" />
+          </svg>
+        </button>
+        <div class="screen-heading">
+          <h2
+            class="screen-title"
+            id="drive-title"
+            tabindex="-1"
+            data-i18n="popup.drive.title"
+          >
+            Save to Google Drive
+          </h2>
+          <p class="screen-subtitle" data-i18n="popup.drive.subtitle">
+            Into your own Google Drive
+          </p>
+        </div>
+      </header>
+
+      <div class="screen-body">
+        <!-- Not connected, signed out, or saved -->
+        <div class="state" id="drive-state" role="status" hidden>
+          <span class="state-icon" aria-hidden="true">
+            <svg class="icon" id="drive-state-icon">
+              <use id="drive-state-icon-use" href="#i-cloud" />
+            </svg>
+          </span>
+          <p class="state-title" id="drive-state-title"></p>
+          <p class="state-text" id="drive-state-text"></p>
+          <div class="state-actions">
+            <button
+              type="button"
+              class="button button--primary"
+              id="drive-state-action"
+              hidden
+            >
+              <svg class="icon" aria-hidden="true">
+                <use id="drive-state-action-icon" href="#i-settings" />
+              </svg>
+              <span id="drive-state-action-label"></span>
+            </button>
+            <button
+              type="button"
+              class="button"
+              id="drive-state-secondary"
+              hidden
+            ></button>
+          </div>
+        </div>
+
+        <div id="drive-form" hidden>
+          <p class="field-label" data-i18n="popup.drive.as">Save as</p>
+          <div class="formats" role="radiogroup" aria-label="Save as">
+            <label class="format">
+              <input type="radio" name="drive-mode" value="doc" checked />
+              <span class="format-face">
+                <svg class="icon" aria-hidden="true"><use href="#i-file-text" /></svg>
+                <span data-i18n="popup.drive.doc">Google Doc</span></span
+              >
+            </label>
+            <label class="format">
+              <input type="radio" name="drive-mode" value="file" />
+              <span class="format-face">
+                <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>
+                <span id="drive-file-label"></span></span
+              >
+            </label>
+          </div>
+          <p
+            class="field-label field-label--spaced"
+            data-i18n="popup.drive.folder"
+          >
+            Folder
+          </p>
+          <p class="file-name">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>
+            <span id="drive-folder-name"></span>
+          </p>
+          <div class="notice">
+            <svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg>
+            <p id="drive-mode-hint"></p>
+          </div>
+        </div>
+      </div>
+
+      <footer class="screen-footer" id="drive-footer" hidden>
+        <button
+          type="button"
+          class="button button--primary button--large button--block"
+          id="drive-panel-save"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-cloud" /></svg>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="drive-save-label" data-i18n="popup.drive.save"
+            >Save to Google Drive</span
           >
         </button>
       </footer>

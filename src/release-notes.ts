@@ -13,6 +13,60 @@ import type { Locale } from "./i18n.ts";
 export type ReleaseNote = [heading: string, text: string];
 
 export const RELEASE_NOTES: Record<string, Record<Locale, ReleaseNote[]>> = {
+  "3.3.0": {
+    en: [
+      ["Google Drive", "Save a chat into your Google Drive as a Google Doc you can edit, or as a file. Connect your Google account in Settings > Google Drive."],
+      ["Backup to Google Drive", "Automatic backup can keep each chat as a Google Doc in your Drive, and updates that same Doc when the chat goes on."],
+    ],
+    de: [
+      ["Google Drive", "Speichere einen Chat als bearbeitbares Google-Dokument oder als Datei in deinem Google Drive. Verbinde dein Google-Konto unter Einstellungen > Google Drive."],
+      ["Sicherung in Google Drive", "Die automatische Sicherung kann jeden Chat als Google-Dokument in deinem Drive ablegen und aktualisiert dasselbe Dokument, wenn der Chat weitergeht."],
+    ],
+    es: [
+      ["Google Drive", "Guarda un chat en tu Google Drive como un documento de Google editable o como archivo. Conecta tu cuenta de Google en Ajustes > Google Drive."],
+      ["Copia de seguridad en Google Drive", "La copia de seguridad automática puede guardar cada chat como un documento de Google en tu Drive, y actualiza ese mismo documento cuando el chat continúa."],
+    ],
+    fr: [
+      ["Google Drive", "Enregistrez une conversation dans votre Google Drive sous forme de document Google modifiable ou de fichier. Connectez votre compte Google dans Paramètres > Google Drive."],
+      ["Sauvegarde dans Google Drive", "La sauvegarde automatique peut garder chaque conversation dans un document Google de votre Drive, et met à jour ce même document quand la conversation continue."],
+    ],
+    hi: [
+      ["Google Drive", "किसी चैट को अपने Google Drive में बदलने लायक Google Doc या फ़ाइल के रूप में सेव करें। सेटिंग्स > Google Drive में अपना Google खाता जोड़ें।"],
+      ["Google Drive में बैकअप", "अपने-आप बैकअप हर चैट को आपके Drive में एक Google Doc के रूप में रख सकता है, और चैट आगे बढ़ने पर उसी Doc को अपडेट करता है।"],
+    ],
+    id: [
+      ["Google Drive", "Simpan obrolan ke Google Drive Anda sebagai Google Dokumen yang bisa diedit, atau sebagai file. Hubungkan akun Google Anda di Pengaturan > Google Drive."],
+      ["Cadangan ke Google Drive", "Pencadangan otomatis dapat menyimpan setiap obrolan sebagai Google Dokumen di Drive Anda, dan memperbarui dokumen yang sama saat obrolan berlanjut."],
+    ],
+    it: [
+      ["Google Drive", "Salva una chat nel tuo Google Drive come documento Google modificabile o come file. Collega il tuo account Google in Impostazioni > Google Drive."],
+      ["Backup su Google Drive", "Il backup automatico può tenere ogni chat come documento Google nel tuo Drive, e aggiorna lo stesso documento quando la chat continua."],
+    ],
+    ja: [
+      ["Google ドライブ", "チャットを編集できる Google ドキュメントまたはファイルとして Google ドライブに保存できます。設定 > Google ドライブで Google アカウントを接続してください。"],
+      ["Google ドライブへのバックアップ", "自動バックアップで各チャットを Google ドライブの Google ドキュメントとして保存できます。チャットが続くと同じドキュメントを更新します。"],
+    ],
+    ko: [
+      ["Google 드라이브", "채팅을 편집할 수 있는 Google 문서나 파일로 Google 드라이브에 저장하세요. 설정 > Google 드라이브에서 Google 계정을 연결하세요."],
+      ["Google 드라이브에 백업", "자동 백업이 각 채팅을 드라이브의 Google 문서로 보관하고, 채팅이 이어지면 같은 문서를 업데이트합니다."],
+    ],
+    pt: [
+      ["Google Drive", "Salve um chat no seu Google Drive como um documento Google editável ou como arquivo. Conecte sua conta Google em Configurações > Google Drive."],
+      ["Backup no Google Drive", "O backup automático pode manter cada chat como um documento Google no seu Drive, e atualiza o mesmo documento quando o chat continua."],
+    ],
+    ru: [
+      ["Google Диск", "Сохраняйте чат на свой Google Диск как редактируемый Google Документ или как файл. Подключите аккаунт Google в разделе Настройки > Google Диск."],
+      ["Резервное копирование на Google Диск", "Автоматическое резервное копирование может хранить каждый чат как Google Документ на вашем Диске и обновляет тот же документ, когда чат продолжается."],
+    ],
+    tr: [
+      ["Google Drive", "Bir sohbeti Google Drive'ınıza düzenlenebilir bir Google Dokümanı ya da dosya olarak kaydedin. Google hesabınızı Ayarlar > Google Drive'da bağlayın."],
+      ["Google Drive'a yedekleme", "Otomatik yedekleme her sohbeti Drive'ınızda bir Google Dokümanı olarak tutabilir ve sohbet devam ettiğinde aynı dokümanı günceller."],
+    ],
+    zh: [
+      ["Google 云端硬盘", "把聊天保存到你的 Google 云端硬盘，作为可编辑的 Google 文档或文件。在 设置 > Google 云端硬盘 中连接你的 Google 账号。"],
+      ["备份到 Google 云端硬盘", "自动备份可以把每个聊天保存为云端硬盘中的一个 Google 文档，聊天继续时会更新同一个文档。"],
+    ],
+  },
   "3.2.0": {
     en: [
       ["Files you uploaded", "Files you uploaded to ChatGPT (any file) or Claude (PDF and text files) are saved with the export, in an “attachments” folder, and the chat links to them. Turn on Settings > Include pictures."],
