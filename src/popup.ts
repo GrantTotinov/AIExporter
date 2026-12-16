@@ -5,12 +5,20 @@ import { stripNotes } from "./source-notes.ts";
 import { copyToArrayBuffer, decodeBase64, encodeBlobBase64 } from "./zip.ts";
 import {
   DRIVE_FOLDER,
+  type DriveFile,
   DriveSignInError,
   googleDrive,
+  keepInGoogleDrive,
   saveToGoogleDrive,
-  type DriveFile,
 } from "./cloud-destinations.ts";
 import { formatLabel } from "./format-labels.ts";
+import {
+  BACKUP_CONFIG_KEY,
+  backsUpChosenChats,
+  chatAddress,
+  loadChosenChats,
+  setChatChosen,
+} from "./backup-chats.ts";
 import {
   buildDocumentBlob,
   fileExtension,
@@ -830,8 +838,66 @@ function renderChatCard(tab: chrome.tabs.Tab | undefined): void {
     chatOpenText.textContent = t("popup.chat.openText", { site: siteName });
   }
 
+  backupChatTab = chatState === "ready" && tab?.url ? tab : null;
+  void renderBackupChat();
   updateButtons();
 }
+
+/*
+ * ---------------------------------------------------------
+ * BACK UP THIS CHAT
+ * ---------------------------------------------------------
+ *
+ * With the automatic backup set to "Only the chats I choose"
+ * (Settings), the open chat is picked here, or dropped (see
+ * backup-chats.ts). A chat just picked is backed up right away.
+ */
+const backupChatButton = document.getElementById("backup-chat") as HTMLButtonElement;
+const backupChatIcon = document.getElementById("backup-chat-icon") as unknown as SVGUseElement;
+const backupChatLabel = document.getElementById("backup-chat-label") as HTMLElement;
+let backupChatTab: chrome.tabs.Tab | null = null;
+
+async function renderBackupChat(): Promise<void> {
+  const url = backupChatTab?.url;
+  const stored = await chrome.storage.local
+    .get([BACKUP_CONFIG_KEY])
+    .catch(() => ({}) as Record<string, unknown>);
+
+  if (!url || !backsUpChosenChats(stored[BACKUP_CONFIG_KEY])) {
+    backupChatButton.hidden = true;
+    return;
+  }
+
+  const chosen = Object.hasOwn(await loadChosenChats(), chatAddress(url));
+
+  backupChatButton.hidden = false;
+  backupChatButton.setAttribute("aria-pressed", String(chosen));
+  backupChatIcon.setAttribute("href", chosen ? "#i-check-circle" : "#i-archive");
+  backupChatLabel.textContent = t(chosen ? "popup.backupChat.on" : "popup.backupChat.off");
+}
+
+backupChatButton.addEventListener("click", async () => {
+  const url = backupChatTab?.url;
+
+  if (!url) {
+    return;
+  }
+
+  const choose = backupChatButton.getAttribute("aria-pressed") !== "true";
+
+  try {
+    await setChatChosen(url, chatTitleFor(backupChatTab?.title), choose);
+    await renderBackupChat();
+    showToast(t(choose ? "popup.backupChat.added" : "popup.backupChat.removed"));
+
+    if (choose) {
+      void chrome.runtime.sendMessage({ type: "BACKUP_RUN" }).catch(() => undefined);
+    }
+  } catch (error) {
+    devError("AI Exporter: couldn't change the chats to back up", error);
+    showErrorToast(error, "options.saveFailed");
+  }
+});
 
 /* The site's own icon, bundled in icons/sites/ (no request to the site) */
 function siteLogo(site: ChatSite): HTMLImageElement {
@@ -2804,7 +2870,7 @@ notionPanelSaveButton.addEventListener("click", () => {
 type DriveState =
   | { kind: "not-connected" }
   | { kind: "sign-in" }
-  | { kind: "saved"; folder: string; url: string | null };
+  | { kind: "saved"; folder: string; url: string | null; updated: boolean };
 
 function driveFolderPath(): string[] {
   return chatSite ? [DRIVE_FOLDER, CHAT_SITE_NAMES[chatSite]] : [DRIVE_FOLDER];
@@ -2850,8 +2916,10 @@ function driveStateContent(state: DriveState): {
 
       return {
         icon: "i-check-circle",
-        title: t("popup.drive.savedTitle"),
-        text: t("popup.drive.savedText", { folder: state.folder }),
+        title: t(state.updated ? "popup.drive.updatedTitle" : "popup.drive.savedTitle"),
+        text: t(state.updated ? "popup.drive.updatedText" : "popup.drive.savedText", {
+          folder: state.folder,
+        }),
         action: url
           ? { icon: "i-external", label: t("popup.drive.view"), run: () => openTab(url) }
           : undefined,
@@ -2965,13 +3033,15 @@ selectorDriveButton.addEventListener("click", async () => {
  * The chat as a Google Doc, made from the Word export. Files the
  * person uploaded to the chat go first, into "<name> (files)"
  * beside it, so the Doc links to them in Drive rather than to a
- * ZIP's attachments/ folder.
+ * ZIP's attachments/ folder. Saved again, the chat updates the
+ * same Doc and files (see keepInGoogleDrive), known by its address.
  */
 async function saveChatAsGoogleDoc(
   chosen: Message[],
   settings: Settings,
   folder: string[],
-): Promise<DriveFile> {
+): Promise<DriveFile & { updated: boolean }> {
+  const address = chatAddress(currentTabUrl ?? "");
   const files = getSelectedImageFiles(chosen);
   const name = buildFilename(
     currentTabTitle,
@@ -2986,13 +3056,20 @@ async function saveChatAsGoogleDoc(
       continue;
     }
 
-    const uploaded = await saveToGoogleDrive({
-      folder: [...folder, `${name} (files)`],
-      name: file.path.slice("attachments/".length),
-      blob: new Blob([copyToArrayBuffer(decodeBase64(file.base64))], {
-        type: file.mimeType,
-      }),
+    const fileName = file.path.slice("attachments/".length);
+    const blob = new Blob([copyToArrayBuffer(decodeBase64(file.base64))], {
+      type: file.mimeType,
     });
+    const uploaded = address
+      ? await keepInGoogleDrive({
+          kind: "popup",
+          folder: [...folder, `${name} (files)`],
+          key: `${address}#${file.path}`,
+          name: fileName,
+          blob,
+          convert: false,
+        })
+      : await saveToGoogleDrive({ folder: [...folder, `${name} (files)`], name: fileName, blob });
 
     links.set(
       file.path,
@@ -3016,7 +3093,9 @@ async function saveChatAsGoogleDoc(
     currentTabUrl,
   );
 
-  return saveToGoogleDrive({ folder, name, blob, convert: true });
+  return address
+    ? keepInGoogleDrive({ kind: "popup", folder, key: address, name, blob, convert: true })
+    : { ...(await saveToGoogleDrive({ folder, name, blob, convert: true })), updated: false };
 }
 
 async function saveToDrive(): Promise<void> {
@@ -3036,7 +3115,7 @@ async function saveToDrive(): Promise<void> {
     await waitForPaint();
 
     const settings = await loadSettings();
-    let saved: DriveFile;
+    let saved: DriveFile & { updated?: boolean };
 
     if (mode === "doc") {
       saved = await saveChatAsGoogleDoc(chosen, settings, folder);
@@ -3056,6 +3135,7 @@ async function saveToDrive(): Promise<void> {
       kind: "saved",
       folder: folder.join(" / "),
       url: DRIVE_URL_PATTERN.test(url) ? url : null,
+      updated: saved.updated === true,
     });
     driveStateAction.focus({ preventScroll: true });
 

@@ -141,7 +141,7 @@
   "popup.drive.doc": "Documento de Google",
   "popup.drive.file": "Mantener como {{format}}",
   "popup.drive.folder": "Carpeta",
-  "popup.drive.docHint": "Drive lo convierte en un documento de Google que puedes editar, buscar y compartir. Solo tú lo ves hasta que lo compartas.",
+  "popup.drive.docHint": "Drive lo convierte en un documento de Google que puedes editar, buscar y compartir. Solo tú lo ves hasta que lo compartas. Si lo guardas de nuevo, se actualiza el mismo documento.",
   "popup.drive.fileHint": "El archivo se guarda tal cual, sin convertirlo. Solo tú lo ves hasta que lo compartas.",
   "popup.drive.save": "Guardar en Google Drive",
   "popup.toast.copied": "¡Copiado! Pégalo donde quieras con {{shortcut}}.",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Tu Google Drive está lleno.",
   "drive.error.rate": "Google Drive está ocupado. Inténtalo de nuevo en un minuto.",
   "drive.error.failed": "Google Drive: {{error}}",
-  "drive.error.offline": "No se pudo conectar con Google Drive. Revisa tu conexión a internet."
+  "drive.error.offline": "No se pudo conectar con Google Drive. Revisa tu conexión a internet.",
+  "popup.backupChat.off": "Hacer copia de este chat automáticamente",
+  "popup.backupChat.on": "Este chat tiene copia automática",
+  "popup.backupChat.added": "Se hará copia de este chat y se mantendrá al día.",
+  "popup.backupChat.removed": "Ya no se hará copia de este chat.",
+  "popup.drive.updatedTitle": "Actualizado en Google Drive",
+  "popup.drive.updatedText": "El mismo documento de Google tiene ahora el chat tal como está. Está en {{folder}} en tu Drive.",
+  "options.backup.chats.title": "Qué chats",
+  "options.backup.chats.desc": "Todos los chats o solo los que elijas en la ventana emergente.",
+  "options.backup.chats.all": "Todos los chats",
+  "options.backup.chats.chosen": "Solo los chats que elija",
+  "options.backup.chats.help": "Con «Solo los chats que elija», abre un chat, haz clic en AI Exporter y elige «Hacer copia de este chat automáticamente». Solo se hace copia de esos chats, y cada uno se guarda de nuevo cuando cambia.",
+  "options.backup.chats.tip": "Útil para mantener al día unos pocos chats importantes como documentos de Google en Google Drive.",
+  "options.backup.chats.note": "Chats elegidos: {{count}}. Elige más en la ventana emergente, en cada chat."
 }

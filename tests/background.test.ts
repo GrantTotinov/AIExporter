@@ -2095,6 +2095,56 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
       );
     });
 
+    it("backs up only the chats chosen in the popup, when set to", async () => {
+      const OTHER = {
+        ...CHAT,
+        id: "9a8b7c6d-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+        title: "Other",
+        url: "https://chatgpt.com/c/9a8b7c6d-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+      };
+
+      localStorageItems.autoBackup = {
+        ...(localStorageItems.autoBackup as object),
+        chats: "chosen",
+      };
+
+      // None chosen: the site isn't even listed
+      expect(await backUpNow()).toMatchObject({ success: true, data: { saved: 0 } });
+      expect(tabsSendMessage).not.toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ type: "LIST_CONVERSATIONS_PAGE" }),
+      );
+
+      // Chosen while in a project: a longer address, the same chat
+      localStorageItems.autoBackupChosen = {
+        [`chatgpt.com/g/g-p-1/c/${CHAT.id}`]: "Trip ideas",
+      };
+      tabsSendMessage.mockImplementation(async (tabId: number, message: { type: string }) => {
+        if (tabId !== 7) {
+          throw new Error("Could not establish connection. Receiving end does not exist.");
+        }
+
+        switch (message.type) {
+          case "AIEXPORTER_PING":
+            return { ok: true, host: "chatgpt.com" };
+          case "LIST_CONVERSATIONS_PAGE":
+            return { success: true, data: { conversations: [OTHER, CHAT], nextCursor: null } };
+          case "LOAD_CONVERSATION":
+            return { success: true, data: { messages: MESSAGES, images: [] } };
+        }
+      });
+
+      expect(await backUpNow()).toMatchObject({ success: true, data: { saved: 1, failed: 0 } });
+      expect(tabsSendMessage).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ type: "LOAD_CONVERSATION", conversationId: CHAT.id }),
+      );
+      expect(tabsSendMessage).not.toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ type: "LOAD_CONVERSATION", conversationId: OTHER.id }),
+      );
+    });
+
     it("keeps each chat in one Google Doc in Google Drive, updated in place", async () => {
       const drive = fakeDrive();
 

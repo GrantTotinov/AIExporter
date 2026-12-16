@@ -71,6 +71,7 @@ import {
   type BackupFormat,
   type BackupStatus,
 } from "./auto-backup.ts";
+import { hasChosenChats, isChosenChat, loadChosenChats } from "./backup-chats.ts";
 import { RELEASE_NOTES, WHATS_NEW_OFF_KEY } from "./release-notes.ts";
 import {
   UPDATE_CHECK_INTERVAL_MS,
@@ -1875,7 +1876,13 @@ async function backupSite(
 ): Promise<SiteBackup> {
   const target = backupTarget(config);
   const result: SiteBackup = { saved: 0, failed: 0 };
+  const chosen = config.chats === "chosen" ? await loadChosenChats() : null;
   let conversations: ConversationSummary[];
+
+  // Only the chats picked in the popup: a site with none isn't listed
+  if (chosen && !hasChosenChats(site, chosen)) {
+    return result;
+  }
 
   try {
     conversations = await listAllConversations(tabId, site);
@@ -1908,7 +1915,7 @@ async function backupSite(
 
   try {
     for (const conversation of conversations) {
-      if (!needsSaving(conversation, saved)) {
+      if (!needsSaving(conversation, saved) || (chosen && !isChosenChat(conversation, chosen))) {
         continue;
       }
 

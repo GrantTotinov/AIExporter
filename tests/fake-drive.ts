@@ -16,6 +16,8 @@ export interface FakeDriveFile {
   parents: string[];
   appProperties: Record<string, string>;
   trashed: boolean;
+  /* The shared drive it's in, if any: hidden from apps that don't say they handle one */
+  driveId?: string;
   /* What was uploaded last, and as what */
   content: string;
   bytes: Uint8Array;
@@ -97,6 +99,13 @@ export function fakeDrive() {
       }
 
       const path = url.pathname;
+      const allDrives = url.searchParams.get("supportsAllDrives") === "true";
+      // What this request may see: a shared drive's files only when it handles them
+      const seen = (id: string | null | undefined): FakeDriveFile | undefined => {
+        const file = id ? files.get(id) : undefined;
+
+        return file && (!file.driveId || allDrives) ? file : undefined;
+      };
       const one = path.match(/^\/drive\/v3\/files\/([^/]+)$/);
       const upload = path.match(/^\/upload\/drive\/v3\/files(?:\/([^/]+))?$/);
 
@@ -108,9 +117,14 @@ export function fakeDrive() {
         const query = url.searchParams.get("q") ?? "";
         const mark = query.match(/key='(\w+)' and value='((?:\\.|[^'\\])*)'/);
         const value = mark?.[2].replace(/\\(.)/g, "$1");
+        const sharedToo =
+          allDrives &&
+          url.searchParams.get("includeItemsFromAllDrives") === "true" &&
+          url.searchParams.get("corpora") === "allDrives";
 
         return json({
           files: [...files.values()]
+            .filter((file) => !file.driveId || sharedToo)
             .filter((file) => mark && !file.trashed && file.appProperties[mark[1]] === value)
             .map((file) => ({ id: file.id })),
         });
@@ -119,15 +133,20 @@ export function fakeDrive() {
       if (path === "/drive/v3/files" && method === "POST") {
         const metadata = JSON.parse(String(init.body)) as Partial<FakeDriveFile>;
 
-        if (metadata.parents?.some((parent) => !files.has(parent))) {
+        if (metadata.parents?.some((parent) => !seen(parent))) {
           return driveError(404, "notFound", "File not found.");
         }
 
-        return json({ id: drive.add(metadata as FakeDriveFile).id });
+        return json({
+          id: drive.add({
+            ...(metadata as FakeDriveFile),
+            driveId: seen(metadata.parents?.[0])?.driveId,
+          }).id,
+        });
       }
 
       if (one) {
-        const file = files.get(one[1]);
+        const file = seen(one[1]);
 
         return file
           ? json({ id: file.id, trashed: file.trashed })
@@ -163,6 +182,7 @@ export function fakeDrive() {
             })
           : drive.add({
               ...(metadata as FakeDriveFile),
+              driveId: files.get(metadata.parents?.[0] ?? "")?.driveId,
               mimeType: metadata.mimeType ?? session.type,
               content,
               bytes,
@@ -180,10 +200,7 @@ export function fakeDrive() {
         const fileId = upload[1] ?? null;
         const metadata = JSON.parse(String(init.body)) as Partial<FakeDriveFile>;
 
-        if (
-          (fileId && !files.has(fileId)) ||
-          metadata.parents?.some((parent) => !files.has(parent))
-        ) {
+        if ((fileId && !seen(fileId)) || metadata.parents?.some((parent) => !seen(parent))) {
           return driveError(404, "notFound", "File not found.");
         }
 

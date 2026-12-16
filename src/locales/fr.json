@@ -141,7 +141,7 @@
   "popup.drive.doc": "Document Google",
   "popup.drive.file": "Garder en {{format}}",
   "popup.drive.folder": "Dossier",
-  "popup.drive.docHint": "Drive en fait un document Google que vous pouvez modifier, rechercher et partager. Vous seul le voyez tant que vous ne le partagez pas.",
+  "popup.drive.docHint": "Drive en fait un document Google que vous pouvez modifier, rechercher et partager. Vous seul le voyez tant que vous ne le partagez pas. Enregistré de nouveau plus tard, il met à jour le même document.",
   "popup.drive.fileHint": "Le fichier est enregistré tel quel, sans conversion. Vous seul le voyez tant que vous ne le partagez pas.",
   "popup.drive.save": "Enregistrer dans Google Drive",
   "popup.toast.copied": "Copié ! Collez-la où vous voulez avec {{shortcut}}.",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Votre Google Drive est plein.",
   "drive.error.rate": "Google Drive est occupé. Réessayez dans une minute.",
   "drive.error.failed": "Google Drive : {{error}}",
-  "drive.error.offline": "Impossible de joindre Google Drive. Vérifiez votre connexion Internet."
+  "drive.error.offline": "Impossible de joindre Google Drive. Vérifiez votre connexion Internet.",
+  "popup.backupChat.off": "Sauvegarder cette conversation automatiquement",
+  "popup.backupChat.on": "Cette conversation est sauvegardée automatiquement",
+  "popup.backupChat.added": "Cette conversation sera sauvegardée et tenue à jour.",
+  "popup.backupChat.removed": "Cette conversation n'est plus sauvegardée.",
+  "popup.drive.updatedTitle": "Mis à jour dans Google Drive",
+  "popup.drive.updatedText": "Le même document Google contient maintenant la conversation telle qu'elle est. Il se trouve dans {{folder}} dans votre Drive.",
+  "options.backup.chats.title": "Quelles conversations",
+  "options.backup.chats.desc": "Toutes les conversations, ou seulement celles que vous choisissez dans la fenêtre d'AI Exporter.",
+  "options.backup.chats.all": "Toutes les conversations",
+  "options.backup.chats.chosen": "Seulement celles que je choisis",
+  "options.backup.chats.help": "Avec « Seulement celles que je choisis », ouvrez une conversation, cliquez sur AI Exporter et choisissez « Sauvegarder cette conversation automatiquement ». Seules ces conversations sont sauvegardées, et chacune est enregistrée de nouveau quand elle change.",
+  "options.backup.chats.tip": "Pratique pour garder à jour quelques conversations importantes en documents Google dans Google Drive.",
+  "options.backup.chats.note": "Conversations choisies : {{count}}. Choisissez-en d'autres dans la fenêtre d'AI Exporter, sur chaque conversation."
 }

@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google Dokümanı",
   "popup.drive.file": "{{format}} olarak koru",
   "popup.drive.folder": "Klasör",
-  "popup.drive.docHint": "Drive onu düzenleyebileceğiniz, arayabileceğiniz ve paylaşabileceğiniz bir Google Dokümanı yapar. Paylaşana kadar yalnızca siz görebilirsiniz.",
+  "popup.drive.docHint": "Drive onu düzenleyebileceğiniz, arayabileceğiniz ve paylaşabileceğiniz bir Google Dokümanı yapar. Paylaşana kadar yalnızca siz görebilirsiniz. Daha sonra tekrar kaydederseniz aynı doküman güncellenir.",
   "popup.drive.fileHint": "Dosya dönüştürülmeden olduğu gibi kaydedilir. Paylaşana kadar yalnızca siz görebilirsiniz.",
   "popup.drive.save": "Google Drive'a kaydet",
   "popup.toast.copied": "Kopyalandı! {{shortcut}} ile istediğiniz yere yapıştırın.",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Google Drive'ınız dolu.",
   "drive.error.rate": "Google Drive meşgul. Bir dakika sonra tekrar deneyin.",
   "drive.error.failed": "Google Drive: {{error}}",
-  "drive.error.offline": "Google Drive'a ulaşılamadı. İnternet bağlantınızı kontrol edin."
+  "drive.error.offline": "Google Drive'a ulaşılamadı. İnternet bağlantınızı kontrol edin.",
+  "popup.backupChat.off": "Bu sohbeti otomatik yedekle",
+  "popup.backupChat.on": "Bu sohbet otomatik yedekleniyor",
+  "popup.backupChat.added": "Bu sohbet yedeklenecek ve güncel tutulacak.",
+  "popup.backupChat.removed": "Bu sohbet artık yedeklenmeyecek.",
+  "popup.drive.updatedTitle": "Google Drive'da güncellendi",
+  "popup.drive.updatedText": "Aynı Google Dokümanı artık sohbetin şu anki halini içeriyor. Drive'ınızda {{folder}} içinde.",
+  "options.backup.chats.title": "Hangi sohbetler",
+  "options.backup.chats.desc": "Tüm sohbetler ya da yalnızca açılır pencerede seçtikleriniz.",
+  "options.backup.chats.all": "Tüm sohbetler",
+  "options.backup.chats.chosen": "Yalnızca seçtiğim sohbetler",
+  "options.backup.chats.help": "“Yalnızca seçtiğim sohbetler” seçiliyken bir sohbet açın, AI Exporter'a tıklayın ve “Bu sohbeti otomatik yedekle”yi seçin. Yalnızca bu sohbetler yedeklenir ve her biri değiştiğinde yeniden kaydedilir.",
+  "options.backup.chats.tip": "Birkaç önemli sohbeti Google Drive'da güncel Google Dokümanları olarak tutmak için kullanışlıdır.",
+  "options.backup.chats.note": "Seçilen sohbetler: {{count}}. Daha fazlasını açılır pencerede, her sohbette seçin."
 }

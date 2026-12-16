@@ -2521,6 +2521,61 @@
 
             <div
               class="setting"
+              data-help="options.backup.chats.help"
+              data-tip="options.backup.chats.tip"
+            >
+              <div class="setting-head">
+                <span class="setting-icon" aria-hidden="true">
+                  <svg class="icon"><use href="#i-chat" /></svg>
+                </span>
+                <div class="setting-text">
+                  <div class="setting-title-row">
+                    <label
+                      class="setting-title"
+                      for="backupChats"
+                      data-i18n="options.backup.chats.title"
+                      >Which chats</label
+                    >
+                    <button
+                      type="button"
+                      class="help-button"
+                      aria-label="What does this do?"
+                      data-i18n-aria-label="options.moreInfo"
+                    >
+                      ?
+                    </button>
+                  </div>
+                  <p
+                    class="setting-desc"
+                    id="backupChats-desc"
+                    data-i18n="options.backup.chats.desc"
+                  >
+                    Every chat, or only the ones you choose in the popup.
+                  </p>
+                </div>
+              </div>
+              <div class="setting-control">
+                <span class="select">
+                  <select id="backupChats" aria-describedby="backupChats-desc">
+                    <option value="all" data-i18n="options.backup.chats.all">
+                      All chats
+                    </option>
+                    <option value="chosen" data-i18n="options.backup.chats.chosen">
+                      Only the chats I choose
+                    </option>
+                  </select>
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#i-chevron" />
+                  </svg>
+                </span>
+              </div>
+              <div class="setting-extra" id="backupChatsRow" hidden>
+                <p class="backup-note" id="backupChatsNote" aria-live="polite"></p>
+              </div>
+            </div>
+
+            <div
+              class="setting"
               data-help="options.backup.target.help"
               data-tip="options.backup.target.tip"
             >

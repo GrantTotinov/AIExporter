@@ -75,16 +75,38 @@ describe("the backup's settings", () => {
       target: "downloads",
       repo: "",
       format: "html",
+      chats: "all",
     });
   });
 
   it("put anything unknown back to its default", () => {
     expect(
-      backupConfig({ enabled: "yes", every: "minute", target: "ftp", repo: 5, format: "pdf" }),
+      backupConfig({
+        enabled: "yes",
+        every: "minute",
+        target: "ftp",
+        repo: 5,
+        format: "pdf",
+        chats: "some",
+      }),
     ).toEqual(DEFAULT_BACKUP_CONFIG);
     expect(
-      backupConfig({ enabled: true, every: "week", target: "github", repo: "me/chats", format: "md" }),
-    ).toEqual({ enabled: true, every: "week", target: "github", repo: "me/chats", format: "md" });
+      backupConfig({
+        enabled: true,
+        every: "week",
+        target: "github",
+        repo: "me/chats",
+        format: "md",
+        chats: "chosen",
+      }),
+    ).toEqual({
+      enabled: true,
+      every: "week",
+      target: "github",
+      repo: "me/chats",
+      format: "md",
+      chats: "chosen",
+    });
   });
 
   it("start over for a new place or file type", () => {

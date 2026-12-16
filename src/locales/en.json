@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google Doc",
   "popup.drive.file": "Keep as {{format}}",
   "popup.drive.folder": "Folder",
-  "popup.drive.docHint": "Drive makes it a Google Doc you can edit, search and share. Only you can see it until you share it.",
+  "popup.drive.docHint": "Drive makes it a Google Doc you can edit, search and share. Only you can see it until you share it. Saved again later, it updates the same Doc.",
   "popup.drive.fileHint": "The file is saved as it is, without conversion. Only you can see it until you share it.",
   "popup.drive.save": "Save to Google Drive",
   "popup.toast.copied": "Copied! Paste it anywhere with {{shortcut}}.",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Your Google Drive is full.",
   "drive.error.rate": "Google Drive is busy. Try again in a minute.",
   "drive.error.failed": "Google Drive: {{error}}",
-  "drive.error.offline": "Couldn't reach Google Drive. Check your internet connection."
+  "drive.error.offline": "Couldn't reach Google Drive. Check your internet connection.",
+  "popup.backupChat.off": "Back up this chat automatically",
+  "popup.backupChat.on": "This chat is backed up automatically",
+  "popup.backupChat.added": "This chat will be backed up and kept up to date.",
+  "popup.backupChat.removed": "This chat won't be backed up anymore.",
+  "popup.drive.updatedTitle": "Updated in Google Drive",
+  "popup.drive.updatedText": "The same Google Doc now has the chat as it is now. It's in {{folder}} in your Drive.",
+  "options.backup.chats.title": "Which chats",
+  "options.backup.chats.desc": "Every chat, or only the ones you choose in the popup.",
+  "options.backup.chats.all": "All chats",
+  "options.backup.chats.chosen": "Only the chats I choose",
+  "options.backup.chats.help": "With “Only the chats I choose”, open a chat, click AI Exporter and choose “Back up this chat automatically”. Only those chats are backed up, and each one is saved again when it changes.",
+  "options.backup.chats.tip": "Handy for keeping a few important chats in Google Drive as Google Docs that stay up to date.",
+  "options.backup.chats.note": "Chats chosen: {{count}}. Choose more in the popup, on each chat."
 }

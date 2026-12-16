@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google 文档",
   "popup.drive.file": "保留为 {{format}}",
   "popup.drive.folder": "文件夹",
-  "popup.drive.docHint": "云端硬盘会把它变成可编辑、可搜索、可分享的 Google 文档。在你分享之前只有你能看到。",
+  "popup.drive.docHint": "云端硬盘会把它变成可编辑、可搜索、可分享的 Google 文档。在你分享之前只有你能看到。之后再次保存时，会更新同一个文档。",
   "popup.drive.fileHint": "文件按原样保存，不做转换。在你分享之前只有你能看到。",
   "popup.drive.save": "保存到 Google 云端硬盘",
   "popup.toast.copied": "已复制！可用 {{shortcut}} 粘贴到任何地方。",
@@ -566,5 +566,18 @@
   "drive.error.quota": "你的 Google 云端硬盘已满。",
   "drive.error.rate": "Google 云端硬盘繁忙，请一分钟后重试。",
   "drive.error.failed": "Google 云端硬盘：{{error}}",
-  "drive.error.offline": "无法连接 Google 云端硬盘，请检查网络连接。"
+  "drive.error.offline": "无法连接 Google 云端硬盘，请检查网络连接。",
+  "popup.backupChat.off": "自动备份这个聊天",
+  "popup.backupChat.on": "这个聊天正在自动备份",
+  "popup.backupChat.added": "这个聊天会被备份并保持最新。",
+  "popup.backupChat.removed": "这个聊天不再备份。",
+  "popup.drive.updatedTitle": "已在 Google 云端硬盘中更新",
+  "popup.drive.updatedText": "同一个 Google 文档现在是聊天的最新内容。它在你云端硬盘的 {{folder}} 中。",
+  "options.backup.chats.title": "哪些聊天",
+  "options.backup.chats.desc": "所有聊天，或只备份你在弹出窗口中选择的聊天。",
+  "options.backup.chats.all": "所有聊天",
+  "options.backup.chats.chosen": "只备份我选择的聊天",
+  "options.backup.chats.help": "选择“只备份我选择的聊天”后，打开一个聊天，点击 AI Exporter，然后选择“自动备份这个聊天”。只有这些聊天会被备份，每个聊天有变化时都会重新保存。",
+  "options.backup.chats.tip": "适合把几个重要的聊天作为 Google 云端硬盘中的 Google 文档，并保持最新。",
+  "options.backup.chats.note": "已选择的聊天：{{count}} 个。在弹出窗口中逐个选择更多聊天。"
 }

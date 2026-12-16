@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google Doc",
   "popup.drive.file": "{{format}} के रूप में रखें",
   "popup.drive.folder": "फ़ोल्डर",
-  "popup.drive.docHint": "Drive इसे Google Doc बना देता है, जिसे आप संपादित, खोज और शेयर कर सकते हैं। जब तक आप शेयर न करें, इसे सिर्फ़ आप देख सकते हैं।",
+  "popup.drive.docHint": "Drive इसे Google Doc बना देता है, जिसे आप संपादित, खोज और शेयर कर सकते हैं। जब तक आप शेयर न करें, इसे सिर्फ़ आप देख सकते हैं। बाद में फिर से सेव करने पर वही Doc अपडेट होता है।",
   "popup.drive.fileHint": "फ़ाइल बिना बदले, जैसी है वैसी सेव होती है। जब तक आप शेयर न करें, इसे सिर्फ़ आप देख सकते हैं।",
   "popup.drive.save": "Google Drive में सेव करें",
   "popup.toast.copied": "कॉपी हो गया! इसे {{shortcut}} से कहीं भी पेस्ट करें।",
@@ -566,5 +566,18 @@
   "drive.error.quota": "आपकी Google Drive भर गई है।",
   "drive.error.rate": "Google Drive व्यस्त है। एक मिनट बाद फिर कोशिश करें।",
   "drive.error.failed": "Google Drive: {{error}}",
-  "drive.error.offline": "Google Drive तक नहीं पहुँच सके। अपना इंटरनेट कनेक्शन जाँचें।"
+  "drive.error.offline": "Google Drive तक नहीं पहुँच सके। अपना इंटरनेट कनेक्शन जाँचें।",
+  "popup.backupChat.off": "इस चैट का अपने-आप बैकअप लें",
+  "popup.backupChat.on": "इस चैट का अपने-आप बैकअप होता है",
+  "popup.backupChat.added": "इस चैट का बैकअप होगा और इसे अपडेट रखा जाएगा।",
+  "popup.backupChat.removed": "अब इस चैट का बैकअप नहीं होगा।",
+  "popup.drive.updatedTitle": "Google Drive में अपडेट हो गया",
+  "popup.drive.updatedText": "उसी Google Doc में अब चैट अपने मौजूदा रूप में है। यह आपके Drive में {{folder}} में है।",
+  "options.backup.chats.title": "कौन-सी चैट",
+  "options.backup.chats.desc": "सभी चैट, या सिर्फ़ वे जो आप पॉपअप में चुनें।",
+  "options.backup.chats.all": "सभी चैट",
+  "options.backup.chats.chosen": "सिर्फ़ मेरी चुनी हुई चैट",
+  "options.backup.chats.help": "“सिर्फ़ मेरी चुनी हुई चैट” चुनने पर कोई चैट खोलें, AI Exporter पर क्लिक करें और “इस चैट का अपने-आप बैकअप लें” चुनें। सिर्फ़ उन्हीं चैट का बैकअप होता है, और हर चैट बदलने पर फिर से सेव होती है।",
+  "options.backup.chats.tip": "कुछ ज़रूरी चैट को Google Drive में Google Docs के रूप में अपडेट रखने के लिए उपयोगी।",
+  "options.backup.chats.note": "चुनी गई चैट: {{count}}। और चैट पॉपअप में, हर चैट पर चुनें।"
 }

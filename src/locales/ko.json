@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google 문서",
   "popup.drive.file": "{{format}}(으)로 유지",
   "popup.drive.folder": "폴더",
-  "popup.drive.docHint": "드라이브가 편집, 검색, 공유할 수 있는 Google 문서로 바꿉니다. 공유하기 전까지는 나만 볼 수 있습니다.",
+  "popup.drive.docHint": "드라이브가 편집, 검색, 공유할 수 있는 Google 문서로 바꿉니다. 공유하기 전까지는 나만 볼 수 있습니다. 나중에 다시 저장하면 같은 문서가 업데이트됩니다.",
   "popup.drive.fileHint": "파일은 변환 없이 그대로 저장됩니다. 공유하기 전까지는 나만 볼 수 있습니다.",
   "popup.drive.save": "Google 드라이브에 저장",
   "popup.toast.copied": "복사했습니다! {{shortcut}}로 어디에나 붙여 넣으세요.",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Google 드라이브 용량이 가득 찼습니다.",
   "drive.error.rate": "Google 드라이브가 바쁩니다. 1분 후에 다시 시도하세요.",
   "drive.error.failed": "Google 드라이브: {{error}}",
-  "drive.error.offline": "Google 드라이브에 연결할 수 없습니다. 인터넷 연결을 확인하세요."
+  "drive.error.offline": "Google 드라이브에 연결할 수 없습니다. 인터넷 연결을 확인하세요.",
+  "popup.backupChat.off": "이 채팅 자동 백업",
+  "popup.backupChat.on": "이 채팅은 자동 백업 중",
+  "popup.backupChat.added": "이 채팅을 백업하고 최신 상태로 유지합니다.",
+  "popup.backupChat.removed": "이 채팅은 더 이상 백업하지 않습니다.",
+  "popup.drive.updatedTitle": "Google 드라이브에서 업데이트됨",
+  "popup.drive.updatedText": "같은 Google 문서에 지금의 채팅이 담겼습니다. 드라이브의 {{folder}}에 있습니다.",
+  "options.backup.chats.title": "백업할 채팅",
+  "options.backup.chats.desc": "모든 채팅 또는 팝업에서 고른 채팅만.",
+  "options.backup.chats.all": "모든 채팅",
+  "options.backup.chats.chosen": "내가 고른 채팅만",
+  "options.backup.chats.help": "“내가 고른 채팅만”을 선택했다면 채팅을 열고 AI Exporter를 클릭한 뒤 “이 채팅 자동 백업”을 고르세요. 고른 채팅만 백업되고, 바뀔 때마다 다시 저장됩니다.",
+  "options.backup.chats.tip": "중요한 채팅 몇 개를 Google 드라이브의 Google 문서로 최신 상태로 유지할 때 유용합니다.",
+  "options.backup.chats.note": "고른 채팅: {{count}}개. 다른 채팅은 팝업에서 채팅마다 고르세요."
 }

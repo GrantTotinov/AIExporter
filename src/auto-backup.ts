@@ -37,6 +37,7 @@ import {
   type Message,
 } from "./export-builders.ts";
 import { copyToArrayBuffer, decodeBase64 } from "./zip.ts";
+import { BACKUP_CONFIG_KEY } from "./backup-chats.ts";
 import { sanitizeFileName } from "./file-names.ts";
 import { t } from "./i18n.ts";
 import type { Settings } from "./settings.ts";
@@ -45,7 +46,7 @@ import type { Settings } from "./settings.ts";
  * In chrome.storage.local, not .sync: a backup runs on this computer,
  * into its own Downloads folder, with its own GitHub sign-in.
  */
-export const BACKUP_CONFIG_KEY = "autoBackup";
+export { BACKUP_CONFIG_KEY };
 export const BACKUP_STATUS_KEY = "autoBackupStatus";
 export const BACKUP_SAVED_KEY = "autoBackupSaved";
 
@@ -73,6 +74,8 @@ export interface BackupConfig {
   /* The GitHub repository, "owner/name" */
   repo: string;
   format: BackupFormat;
+  /* Every chat, or only those picked in the popup (see backup-chats.ts) */
+  chats: "all" | "chosen";
 }
 
 export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
@@ -81,6 +84,7 @@ export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
   target: "downloads",
   repo: "",
   format: "html",
+  chats: "all",
 };
 
 export interface BackupSiteStatus {
@@ -121,6 +125,7 @@ export function backupConfig(stored: unknown): BackupConfig {
     format: BACKUP_FORMATS.includes(value.format as BackupFormat)
       ? (value.format as BackupFormat)
       : DEFAULT_BACKUP_CONFIG.format,
+    chats: value.chats === "chosen" ? "chosen" : "all",
   };
 }
 

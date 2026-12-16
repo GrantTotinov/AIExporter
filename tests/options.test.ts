@@ -801,10 +801,31 @@ describe("options page", () => {
           target: "downloads",
           repo: "",
           format: "html",
+          chats: "all",
         }),
       );
       expect(byId("backup-details").hidden).toBe(false);
       expect(storageSet).not.toHaveBeenCalled();
+    });
+
+    it("keeps only the chats chosen in the popup, and says how many", async () => {
+      localStored = {
+        autoBackup: { enabled: true },
+        autoBackupChosen: { "chatgpt.com/c/1": "One", "claude.ai/chat/2": "Two" },
+      };
+
+      await loadOptionsPage();
+
+      expect(byId("backupChatsRow").hidden).toBe(true);
+      commit(byId<HTMLInputElement>("backupChats"), "chosen");
+
+      await vi.waitFor(() => expect(localStored.autoBackup).toMatchObject({ chats: "chosen" }));
+      await vi.waitFor(() =>
+        expect(byId("backupChatsNote").textContent).toBe(
+          en["options.backup.chats.note"].replace("{{count}}", "2"),
+        ),
+      );
+      expect(byId("backupChatsRow").hidden).toBe(false);
     });
 
     it("offers only private GitHub repositories", async () => {

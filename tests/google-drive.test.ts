@@ -465,3 +465,147 @@ describe("Google Drive: a copy of every download", () => {
     ]);
   });
 });
+
+describe("Google Drive: shared drives", () => {
+  beforeEach(() => {
+    signedIn();
+  });
+
+  async function freshPage(): Promise<void> {
+    vi.resetModules();
+    cloud = await import("../src/cloud-destinations");
+    cloud.GOOGLE_OAUTH.clientId = "client-1";
+  }
+
+  it("goes on saving into its folder after a company moves it into a shared drive", async () => {
+    await cloud.saveToGoogleDrive({ folder: ["AI Exporter", "ChatGPT"], name: "a", blob: html("a") });
+
+    const [, site] = drive.folders();
+
+    for (const file of drive.files.values()) {
+      file.driveId = "team-drive";
+    }
+
+    await freshPage();
+    await cloud.saveToGoogleDrive({ folder: ["AI Exporter", "ChatGPT"], name: "b", blob: html("b") });
+
+    expect(drive.folders()).toHaveLength(2);
+    expect(drive.documents().find((file) => file.name === "b")).toMatchObject({
+      parents: [site.id],
+      driveId: "team-drive",
+    });
+  });
+
+  it("finds a chat's Doc in a shared drive by its mark", async () => {
+    const first = await cloud.backupToGoogleDrive({
+      folder: ["AI Exporter backup", "ChatGPT"],
+      key: "chatgpt:c1",
+      name: "Trip",
+      html: html("first"),
+    });
+
+    for (const file of drive.files.values()) {
+      file.driveId = "team-drive";
+    }
+
+    delete stored.googleDriveBackupFiles;
+    delete stored.googleDriveFolders;
+    await freshPage();
+
+    const second = await cloud.backupToGoogleDrive({
+      folder: ["AI Exporter backup", "ChatGPT"],
+      key: "chatgpt:c1",
+      name: "Trip",
+      html: html("second"),
+    });
+
+    expect(second.id).toBe(first.id);
+    expect(drive.documents()).toHaveLength(1);
+    expect(drive.documents()[0].content).toBe("<h1>second</h1>");
+  });
+
+  it("says it handles shared drives in every request to Drive", async () => {
+    await cloud.backupToGoogleDrive({
+      folder: ["AI Exporter backup", "ChatGPT"],
+      key: "chatgpt:c1",
+      name: "Trip",
+      html: html("first"),
+    });
+
+    const driveRequests = drive.fetch.mock.calls
+      .map(([url]) => new URL(String(url)))
+      .filter((url) => !url.searchParams.has("upload_id"));
+
+    expect(driveRequests.length).toBeGreaterThan(3);
+
+    for (const url of driveRequests) {
+      expect(url.searchParams.get("supportsAllDrives"), url.href).toBe("true");
+    }
+  });
+});
+
+describe("Google Drive: the popup's Docs", () => {
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const docx = (text: string) => new Blob([text], { type: DOCX });
+
+  beforeEach(() => {
+    signedIn();
+  });
+
+  it("updates the same Doc when the chat is saved again, apart from the backup's", async () => {
+    const save = (text: string) =>
+      cloud.keepInGoogleDrive({
+        kind: "popup",
+        folder: ["AI Exporter", "ChatGPT"],
+        key: "chatgpt.com/c/c1",
+        name: "Trip ideas",
+        blob: docx(text),
+        convert: true,
+      });
+    const first = await save("one");
+    const second = await save("two");
+
+    expect(first.updated).toBe(false);
+    expect(second).toMatchObject({ id: first.id, updated: true });
+    expect(drive.documents()).toHaveLength(1);
+    expect(drive.documents()[0]).toMatchObject({
+      mimeType: "application/vnd.google-apps.document",
+      content: "two",
+      appProperties: { aiExporterDoc: "chatgpt.com/c/c1" },
+    });
+    expect(stored.googleDriveSavedFiles).toEqual({ "chatgpt.com/c/c1": first.id });
+
+    // The automatic backup keeps a Doc of its own
+    await cloud.backupToGoogleDrive({
+      folder: ["AI Exporter backup", "ChatGPT"],
+      key: "chatgpt.com/c/c1",
+      name: "Trip ideas",
+      html: html("backup"),
+    });
+
+    expect(drive.documents()).toHaveLength(2);
+  });
+
+  it("marks a chat with a long address by its hash, within Drive's limit", async () => {
+    const key = `www.perplexity.ai/search/${"a".repeat(300)}`;
+    const save = () =>
+      cloud.keepInGoogleDrive({
+        kind: "popup",
+        folder: ["AI Exporter", "Perplexity"],
+        key,
+        name: "Long",
+        blob: docx("x"),
+        convert: true,
+      });
+    const first = await save();
+    const [[property, value]] = Object.entries(drive.documents()[0].appProperties);
+
+    expect(new TextEncoder().encode(property + value).length).toBeLessThanOrEqual(124);
+    expect(value).toMatch(/^sha256:[0-9a-f]{64}$/);
+
+    delete stored.googleDriveSavedFiles;
+
+    expect((await save()).id).toBe(first.id);
+    expect(drive.documents()).toHaveLength(1);
+  });
+});

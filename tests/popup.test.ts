@@ -1220,6 +1220,28 @@ describe("popup: save to Google Drive", () => {
     });
   });
 
+  it("updates the same Doc when the chat is saved again", async () => {
+    await openPopup();
+
+    for (const title of [en["popup.drive.savedTitle"], en["popup.drive.updatedTitle"]]) {
+      await openDriveScreen();
+      byId<HTMLButtonElement>("drive-panel-save").click();
+
+      await vi.waitFor(() => {
+        expect(byId("drive-state-title").textContent).toBe(title);
+      });
+      byId<HTMLButtonElement>("drive-state-secondary").click();
+    }
+
+    expect(drive.documents()).toHaveLength(1);
+    expect(drive.documents()[0].appProperties).toEqual({
+      aiExporterDoc: `chatgpt.com/c/${UUID}`,
+    });
+    expect(byId("drive-state-text").textContent).toBe(
+      "The same Google Doc now has the chat as it is now. It's in AI Exporter / ChatGPT in your Drive.",
+    );
+  });
+
   it("puts uploaded files in a folder beside the Doc, and links to them there", async () => {
     conversation = {
       success: true,
@@ -1257,6 +1279,16 @@ describe("popup: save to Google Drive", () => {
     const documentXml = (await unzipText(base64(doc.bytes))).get("word/_rels/document.xml.rels");
 
     expect(notes).toMatchObject({ mimeType: "text/plain", content: "my notes" });
+
+    // Saved again: the same Doc and the same file, nothing new
+    byId<HTMLButtonElement>("drive-state-secondary").click();
+    await openDriveScreen();
+    byId<HTMLButtonElement>("drive-panel-save").click();
+
+    await vi.waitFor(() => {
+      expect(byId("drive-state-title").textContent).toBe(en["popup.drive.updatedTitle"]);
+    });
+    expect(drive.documents()).toHaveLength(2);
     expect(filesFolder.name).toBe(`${doc.name} (files)`);
     expect(documentXml).toContain(`https://docs.google.com/document/d/${notes.id}/edit?usp=drivesdk`);
     expect(documentXml).not.toContain("attachments/notes.txt");
@@ -1319,6 +1351,44 @@ describe("popup: save to Google Drive", () => {
     });
     // Signed in (the stub answers success): back to the form
     await vi.waitFor(() => expect(byId("drive-form").hidden).toBe(false));
+  });
+});
+
+describe("popup: back up this chat", () => {
+  it("is offered only while the backup keeps the chats chosen", async () => {
+    await openPopup();
+
+    expect(byId("backup-chat").hidden).toBe(true);
+
+    localStore.autoBackup = { enabled: true, chats: "all" };
+    await openPopup();
+
+    expect(byId("backup-chat").hidden).toBe(true);
+  });
+
+  it("picks the open chat, backs it up straight away, and drops it again", async () => {
+    localStore.autoBackup = { enabled: true, every: "day", target: "google-drive", chats: "chosen" };
+
+    await openPopup();
+    await vi.waitFor(() => expect(byId("backup-chat").hidden).toBe(false));
+
+    const button = byId<HTMLButtonElement>("backup-chat");
+
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(byId("backup-chat-label").textContent).toBe(en["popup.backupChat.off"]);
+
+    button.click();
+
+    await vi.waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
+    expect(localStore.autoBackupChosen).toEqual({ [`chatgpt.com/c/${UUID}`]: "Trip ideas" });
+    expect(byId("backup-chat-label").textContent).toBe(en["popup.backupChat.on"]);
+    expect(sentMessages("BACKUP_RUN")).toHaveLength(1);
+
+    button.click();
+
+    await vi.waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("false"));
+    expect(localStore.autoBackupChosen).toEqual({});
+    expect(sentMessages("BACKUP_RUN")).toHaveLength(1);
   });
 });
 

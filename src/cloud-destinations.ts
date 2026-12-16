@@ -210,6 +210,10 @@ export const drime: CloudDestination = {
  * by its id, and by a mark (appProperties) that a rename doesn't
  * change - another computer, or a reinstall, finds it by that mark.
  *
+ * Every request says it handles shared drives (supportsAllDrives):
+ * a company may move the folder into one, and Drive answers "not
+ * found" for its files to an app that doesn't say so.
+ *
  * Uploads are resumable (two requests), which works for any size.
  * A Google Doc is made by giving the Docs type: Drive converts the
  * upload (Word or HTML), and uploading again into the same file
@@ -238,6 +242,8 @@ const DRIVE_COPIES_KEY = "googleDriveCopies";
 const DRIVE_FOLDERS_KEY = "googleDriveFolders";
 /* The automatic backup's Google Docs: "<site>:<conversationId>" -> file id */
 export const DRIVE_BACKUP_FILES_KEY = "googleDriveBackupFiles";
+/* The popup's Google Docs, and their uploaded files: chat address -> file id */
+export const DRIVE_SAVED_FILES_KEY = "googleDriveSavedFiles";
 /* Renewed this long before it runs out */
 const TOKEN_MARGIN_MS = 60_000;
 /* A silent renewal Google doesn't answer by then needs the person */
@@ -448,7 +454,21 @@ async function driveFetch(url: string, init: RequestInit = {}): Promise<Response
 }
 
 function driveQuery(params: Record<string, string>): string {
-  return new URLSearchParams(params).toString();
+  return new URLSearchParams({ ...params, supportsAllDrives: "true" }).toString();
+}
+
+/*
+ * The value a file is marked with: Drive keeps at most 124 bytes for
+ * a property's key and value together, so a long one is hashed.
+ */
+async function markValue(value: string): Promise<string> {
+  if (new TextEncoder().encode(value).length <= 100) {
+    return value;
+  }
+
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+
+  return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
 /* The file AI Exporter marked with this key and value, if Drive still has it */
@@ -459,6 +479,8 @@ async function findMarked(key: string, value: string): Promise<string | null> {
       q: `appProperties has { key='${key}' and value='${quoted}' } and trashed=false`,
       fields: "files(id)",
       pageSize: "1",
+      corpora: "allDrives",
+      includeItemsFromAllDrives: "true",
     })}`,
   );
   const files = ((await response.json()) as { files?: { id?: unknown }[] }).files ?? [];
@@ -472,7 +494,7 @@ const liveFolders = new Map<string, string>();
 async function isLiveFolder(id: string): Promise<boolean> {
   try {
     const response = await driveFetch(
-      `${DRIVE_API}/files/${encodeURIComponent(id)}?fields=trashed`,
+      `${DRIVE_API}/files/${encodeURIComponent(id)}?${driveQuery({ fields: "trashed" })}`,
     );
 
     return ((await response.json()) as DriveFile).trashed !== true;
@@ -510,7 +532,7 @@ async function driveFolder(path: string[]): Promise<string> {
     id ??= await findMarked("aiExporterFolder", key);
 
     if (!id) {
-      const response = await driveFetch(`${DRIVE_API}/files?fields=id`, {
+      const response = await driveFetch(`${DRIVE_API}/files?${driveQuery({ fields: "id" })}`, {
         method: "POST",
         headers: { "Content-Type": "application/json; charset=UTF-8" },
         body: JSON.stringify({
@@ -592,7 +614,8 @@ export async function saveToGoogleDrive(file: {
   name: string;
   blob: Blob;
   convert?: boolean;
-  mark?: string;
+  /* appProperties to find it by again */
+  mark?: Record<string, string>;
 }): Promise<DriveFile> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -603,7 +626,7 @@ export async function saveToGoogleDrive(file: {
           name: file.name,
           parents: [await driveFolder(file.folder)],
           ...(file.convert ? { mimeType: GOOGLE_DOC_MIME } : {}),
-          ...(file.mark ? { appProperties: { aiExporterChat: file.mark } } : {}),
+          ...(file.mark ? { appProperties: file.mark } : {}),
         },
         file.blob,
       );
@@ -621,26 +644,36 @@ export async function saveToGoogleDrive(file: {
 }
 
 /*
- * The automatic backup's copy of one chat, a Google Doc made from
- * its HTML: the same Doc each time (DRIVE_BACKUP_FILES_KEY, or the
- * mark on it), its whole content replaced, so its link stays the
- * same. One deleted or in the trash is made again.
+ * Where a chat's file is remembered: its id in chrome.storage.local,
+ * and the mark (appProperties) on it, which a reinstall finds again.
  */
-export async function backupToGoogleDrive(file: {
+const KEPT_FILES = {
+  backup: { storageKey: DRIVE_BACKUP_FILES_KEY, mark: "aiExporterChat" },
+  popup: { storageKey: DRIVE_SAVED_FILES_KEY, mark: "aiExporterDoc" },
+} as const;
+
+/*
+ * A chat's one file in Drive: the same file each time it's saved
+ * again, its whole content replaced, so its link stays the same.
+ * One deleted or in the trash is made again. `updated`: it was there.
+ */
+export async function keepInGoogleDrive(file: {
+  kind: keyof typeof KEPT_FILES;
   folder: string[];
   key: string;
   name: string;
-  html: Blob;
-}): Promise<DriveFile> {
-  const files = storedRecord(
-    (await chrome.storage.local.get([DRIVE_BACKUP_FILES_KEY]))[DRIVE_BACKUP_FILES_KEY],
-  );
-  const known = files[file.key] ?? (await findMarked("aiExporterChat", file.key));
+  blob: Blob;
+  convert: boolean;
+}): Promise<DriveFile & { updated: boolean }> {
+  const { storageKey, mark } = KEPT_FILES[file.kind];
+  const value = await markValue(file.key);
+  const files = storedRecord((await chrome.storage.local.get([storageKey]))[storageKey]);
+  const known = files[file.key] ?? (await findMarked(mark, value));
   let saved: DriveFile | null = null;
 
   if (known) {
     try {
-      saved = await uploadToDrive("PATCH", known, { name: file.name }, file.html);
+      saved = await uploadToDrive("PATCH", known, { name: file.name }, file.blob);
     } catch (error) {
       if (!(error instanceof DriveNotFoundError)) {
         throw error;
@@ -648,25 +681,33 @@ export async function backupToGoogleDrive(file: {
     }
   }
 
-  if (!saved || saved.trashed) {
+  const updated = saved !== null && saved.trashed !== true;
+
+  if (!updated) {
     saved = await saveToGoogleDrive({
       folder: file.folder,
       name: file.name,
-      blob: file.html,
-      convert: true,
-      mark: file.key,
+      blob: file.blob,
+      convert: file.convert,
+      mark: { [mark]: value },
     });
   }
 
-  const current = storedRecord(
-    (await chrome.storage.local.get([DRIVE_BACKUP_FILES_KEY]))[DRIVE_BACKUP_FILES_KEY],
-  );
+  const current = storedRecord((await chrome.storage.local.get([storageKey]))[storageKey]);
 
-  await chrome.storage.local.set({
-    [DRIVE_BACKUP_FILES_KEY]: { ...current, [file.key]: saved.id },
-  });
+  await chrome.storage.local.set({ [storageKey]: { ...current, [file.key]: saved!.id } });
 
-  return saved;
+  return { ...saved!, updated };
+}
+
+/* The automatic backup's copy of one chat, a Google Doc made from its HTML */
+export function backupToGoogleDrive(file: {
+  folder: string[];
+  key: string;
+  name: string;
+  html: Blob;
+}): Promise<DriveFile> {
+  return keepInGoogleDrive({ ...file, kind: "backup", blob: file.html, convert: true });
 }
 
 /*

@@ -23,6 +23,7 @@ import {
   type BackupConfig,
   type BackupStatus,
 } from "./auto-backup.ts";
+import { BACKUP_CHOSEN_KEY, loadChosenChats } from "./backup-chats.ts";
 import {
   FILE_NAME_PRESETS,
   STANDARD_FILE_NAME,
@@ -323,6 +324,9 @@ const backupEnabledInput = document.getElementById(
 ) as HTMLInputElement;
 const backupDetails = document.getElementById("backup-details") as HTMLDivElement;
 const backupEveryInput = document.getElementById("backupEvery") as HTMLSelectElement;
+const backupChatsInput = document.getElementById("backupChats") as HTMLSelectElement;
+const backupChatsRow = document.getElementById("backupChatsRow") as HTMLElement;
+const backupChatsNote = document.getElementById("backupChatsNote") as HTMLElement;
 const backupTargetInput = document.getElementById(
   "backupTarget",
 ) as HTMLSelectElement;
@@ -1999,6 +2003,7 @@ function readBackupForm(): BackupConfig {
     // Until the list is in, the select is empty: the chosen one stays.
     repo: backupRepos ? backupRepoInput.value : backup.repo,
     format: backupFormatInput.value,
+    chats: backupChatsInput.value,
   });
 }
 
@@ -2006,6 +2011,7 @@ function renderBackup(): void {
   backupEnabledInput.checked = backup.enabled;
   backupDetails.hidden = !backup.enabled;
   backupEveryInput.value = backup.every;
+  backupChatsInput.value = backup.chats;
   backupTargetInput.value = backup.target;
   backupFormatInput.replaceChildren(
     ...BACKUP_FORMATS.map((format) => new Option(formatLabel(format), format)),
@@ -2014,7 +2020,19 @@ function renderBackup(): void {
   backupFormatDesc.textContent = t(`popup.formatHint.${backup.format}`);
   renderBackupRepos();
   renderBackupDrive();
+  void renderBackupChats();
   renderBackupStatus();
+}
+
+/* How many chats were picked in the popup, and where */
+async function renderBackupChats(): Promise<void> {
+  backupChatsRow.hidden = backup.chats !== "chosen";
+
+  if (backup.chats === "chosen") {
+    backupChatsNote.textContent = t("options.backup.chats.note", {
+      count: Object.keys(await loadChosenChats()).length,
+    });
+  }
 }
 
 /* Google Drive always gets Google Docs: no file type to pick */
@@ -2213,6 +2231,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes[BACKUP_CONFIG_KEY]) {
     backup = backupConfig(changes[BACKUP_CONFIG_KEY].newValue);
     renderBackup();
+  }
+
+  if (changes[BACKUP_CHOSEN_KEY]) {
+    void renderBackupChats();
   }
 });
 

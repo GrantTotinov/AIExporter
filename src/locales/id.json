@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google Dokumen",
   "popup.drive.file": "Tetap sebagai {{format}}",
   "popup.drive.folder": "Folder",
-  "popup.drive.docHint": "Drive menjadikannya Google Dokumen yang bisa Anda edit, cari, dan bagikan. Hanya Anda yang bisa melihatnya sampai Anda membagikannya.",
+  "popup.drive.docHint": "Drive menjadikannya Google Dokumen yang bisa Anda edit, cari, dan bagikan. Hanya Anda yang bisa melihatnya sampai Anda membagikannya. Jika disimpan lagi nanti, dokumen yang sama diperbarui.",
   "popup.drive.fileHint": "File disimpan apa adanya, tanpa konversi. Hanya Anda yang bisa melihatnya sampai Anda membagikannya.",
   "popup.drive.save": "Simpan ke Google Drive",
   "popup.toast.copied": "Disalin! Tempelkan di mana saja dengan {{shortcut}}.",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Google Drive Anda penuh.",
   "drive.error.rate": "Google Drive sedang sibuk. Coba lagi dalam satu menit.",
   "drive.error.failed": "Google Drive: {{error}}",
-  "drive.error.offline": "Tidak dapat menjangkau Google Drive. Periksa koneksi internet Anda."
+  "drive.error.offline": "Tidak dapat menjangkau Google Drive. Periksa koneksi internet Anda.",
+  "popup.backupChat.off": "Cadangkan obrolan ini secara otomatis",
+  "popup.backupChat.on": "Obrolan ini dicadangkan otomatis",
+  "popup.backupChat.added": "Obrolan ini akan dicadangkan dan selalu diperbarui.",
+  "popup.backupChat.removed": "Obrolan ini tidak lagi dicadangkan.",
+  "popup.drive.updatedTitle": "Diperbarui di Google Drive",
+  "popup.drive.updatedText": "Google Dokumen yang sama kini berisi obrolan seperti sekarang. Ada di {{folder}} di Drive Anda.",
+  "options.backup.chats.title": "Obrolan mana",
+  "options.backup.chats.desc": "Semua obrolan, atau hanya yang Anda pilih di popup.",
+  "options.backup.chats.all": "Semua obrolan",
+  "options.backup.chats.chosen": "Hanya obrolan yang saya pilih",
+  "options.backup.chats.help": "Dengan “Hanya obrolan yang saya pilih”, buka obrolan, klik AI Exporter, lalu pilih “Cadangkan obrolan ini secara otomatis”. Hanya obrolan itu yang dicadangkan, dan masing-masing disimpan lagi saat berubah.",
+  "options.backup.chats.tip": "Berguna untuk menjaga beberapa obrolan penting tetap terbaru sebagai Google Dokumen di Google Drive.",
+  "options.backup.chats.note": "Obrolan dipilih: {{count}}. Pilih lebih banyak di popup, pada setiap obrolan."
 }

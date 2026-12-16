@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google-Dokument",
   "popup.drive.file": "Als {{format}} behalten",
   "popup.drive.folder": "Ordner",
-  "popup.drive.docHint": "Drive macht daraus ein Google-Dokument, das du bearbeiten, durchsuchen und teilen kannst. Nur du siehst es, bis du es teilst.",
+  "popup.drive.docHint": "Drive macht daraus ein Google-Dokument, das du bearbeiten, durchsuchen und teilen kannst. Nur du siehst es, bis du es teilst. Speicherst du ihn später erneut, wird dasselbe Dokument aktualisiert.",
   "popup.drive.fileHint": "Die Datei wird unverändert gespeichert, ohne Umwandlung. Nur du siehst sie, bis du sie teilst.",
   "popup.drive.save": "In Google Drive speichern",
   "popup.toast.copied": "Kopiert! Mit {{shortcut}} kannst du ihn überall einfügen.",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Dein Google Drive ist voll.",
   "drive.error.rate": "Google Drive ist ausgelastet. Versuche es in einer Minute erneut.",
   "drive.error.failed": "Google Drive: {{error}}",
-  "drive.error.offline": "Google Drive ist nicht erreichbar. Prüfe deine Internetverbindung."
+  "drive.error.offline": "Google Drive ist nicht erreichbar. Prüfe deine Internetverbindung.",
+  "popup.backupChat.off": "Diesen Chat automatisch sichern",
+  "popup.backupChat.on": "Dieser Chat wird automatisch gesichert",
+  "popup.backupChat.added": "Dieser Chat wird gesichert und aktuell gehalten.",
+  "popup.backupChat.removed": "Dieser Chat wird nicht mehr gesichert.",
+  "popup.drive.updatedTitle": "In Google Drive aktualisiert",
+  "popup.drive.updatedText": "Dasselbe Google-Dokument enthält jetzt den aktuellen Chat. Es liegt in {{folder}} in deinem Drive.",
+  "options.backup.chats.title": "Welche Chats",
+  "options.backup.chats.desc": "Alle Chats oder nur die, die du im Popup auswählst.",
+  "options.backup.chats.all": "Alle Chats",
+  "options.backup.chats.chosen": "Nur die Chats, die ich auswähle",
+  "options.backup.chats.help": "Mit „Nur die Chats, die ich auswähle“ öffnest du einen Chat, klickst auf AI Exporter und wählst „Diesen Chat automatisch sichern“. Nur diese Chats werden gesichert, und jeder wird erneut gespeichert, wenn er sich ändert.",
+  "options.backup.chats.tip": "Praktisch, um ein paar wichtige Chats als Google-Dokumente in Google Drive aktuell zu halten.",
+  "options.backup.chats.note": "Ausgewählte Chats: {{count}}. Weitere wählst du im Popup aus, in jedem Chat."
 }

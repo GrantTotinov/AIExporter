@@ -141,7 +141,7 @@
   "popup.drive.doc": "Google ドキュメント",
   "popup.drive.file": "{{format}} のまま保存",
   "popup.drive.folder": "フォルダ",
-  "popup.drive.docHint": "ドライブが編集・検索・共有できる Google ドキュメントに変換します。共有するまではあなただけが見られます。",
+  "popup.drive.docHint": "ドライブが編集・検索・共有できる Google ドキュメントに変換します。共有するまではあなただけが見られます。あとでもう一度保存すると、同じドキュメントが更新されます。",
   "popup.drive.fileHint": "ファイルは変換せず、そのまま保存されます。共有するまではあなただけが見られます。",
   "popup.drive.save": "Google ドライブに保存",
   "popup.toast.copied": "コピーしました！ {{shortcut}} でどこにでも貼り付けられます。",
@@ -566,5 +566,18 @@
   "drive.error.quota": "Google ドライブの容量がいっぱいです。",
   "drive.error.rate": "Google ドライブが混み合っています。1 分後にもう一度お試しください。",
   "drive.error.failed": "Google ドライブ: {{error}}",
-  "drive.error.offline": "Google ドライブに接続できません。インターネット接続を確認してください。"
+  "drive.error.offline": "Google ドライブに接続できません。インターネット接続を確認してください。",
+  "popup.backupChat.off": "このチャットを自動バックアップ",
+  "popup.backupChat.on": "このチャットは自動バックアップ中",
+  "popup.backupChat.added": "このチャットをバックアップし、最新の状態に保ちます。",
+  "popup.backupChat.removed": "このチャットのバックアップを停止しました。",
+  "popup.drive.updatedTitle": "Google ドライブで更新しました",
+  "popup.drive.updatedText": "同じ Google ドキュメントが現在のチャットの内容になりました。ドライブの {{folder}} にあります。",
+  "options.backup.chats.title": "対象のチャット",
+  "options.backup.chats.desc": "すべてのチャット、またはポップアップで選んだチャットだけ。",
+  "options.backup.chats.all": "すべてのチャット",
+  "options.backup.chats.chosen": "選んだチャットだけ",
+  "options.backup.chats.help": "「選んだチャットだけ」にした場合は、チャットを開いて AI Exporter をクリックし、「このチャットを自動バックアップ」を選びます。選んだチャットだけがバックアップされ、変更があるたびに保存し直されます。",
+  "options.backup.chats.tip": "大切なチャットをいくつか、Google ドライブの Google ドキュメントとして最新に保つのに便利です。",
+  "options.backup.chats.note": "選んだチャット: {{count}} 件。ほかのチャットはポップアップで、チャットごとに選べます。"
 }
