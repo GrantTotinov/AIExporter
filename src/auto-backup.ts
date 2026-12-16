@@ -5,8 +5,9 @@
  *
  * "Automatic backup" (the settings page): now and then, the chats
  * that are new or have changed since the last backup are saved on
- * their own - into a folder in Downloads, or into a private GitHub
- * repository. background.ts runs it (AUTOMATIC BACKUP there); this
+ * their own - into a folder in Downloads, into a private GitHub
+ * repository, or into Google Drive as one Google Doc per chat, kept
+ * up to date (see backupToGoogleDrive in cloud-destinations.ts). background.ts runs it (AUTOMATIC BACKUP there); this
  * module holds what the settings page shares with it, and the parts
  * that don't need the browser: when a site is due, what each chat's
  * files are called, and building them.
@@ -36,6 +37,7 @@ import {
   type Message,
 } from "./export-builders.ts";
 import { copyToArrayBuffer, decodeBase64 } from "./zip.ts";
+import { BACKUP_CONFIG_KEY } from "./backup-chats.ts";
 import { sanitizeFileName } from "./file-names.ts";
 import { t } from "./i18n.ts";
 import type { Settings } from "./settings.ts";
@@ -44,7 +46,7 @@ import type { Settings } from "./settings.ts";
  * In chrome.storage.local, not .sync: a backup runs on this computer,
  * into its own Downloads folder, with its own GitHub sign-in.
  */
-export const BACKUP_CONFIG_KEY = "autoBackup";
+export { BACKUP_CONFIG_KEY };
 export const BACKUP_STATUS_KEY = "autoBackupStatus";
 export const BACKUP_SAVED_KEY = "autoBackupSaved";
 
@@ -68,10 +70,12 @@ export type BackupInterval = keyof typeof BACKUP_INTERVALS_MS;
 export interface BackupConfig {
   enabled: boolean;
   every: BackupInterval;
-  target: "downloads" | "github";
+  target: "downloads" | "github" | "google-drive";
   /* The GitHub repository, "owner/name" */
   repo: string;
   format: BackupFormat;
+  /* Every chat, or only those picked in the popup (see backup-chats.ts) */
+  chats: "all" | "chosen";
 }
 
 export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
@@ -80,6 +84,7 @@ export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
   target: "downloads",
   repo: "",
   format: "html",
+  chats: "all",
 };
 
 export interface BackupSiteStatus {
@@ -114,11 +119,13 @@ export function backupConfig(stored: unknown): BackupConfig {
     every: Object.hasOwn(BACKUP_INTERVALS_MS, String(value.every))
       ? (value.every as BackupInterval)
       : DEFAULT_BACKUP_CONFIG.every,
-    target: value.target === "github" ? "github" : "downloads",
+    target:
+      value.target === "github" || value.target === "google-drive" ? value.target : "downloads",
     repo: typeof value.repo === "string" ? value.repo : "",
     format: BACKUP_FORMATS.includes(value.format as BackupFormat)
       ? (value.format as BackupFormat)
       : DEFAULT_BACKUP_CONFIG.format,
+    chats: value.chats === "chosen" ? "chosen" : "all",
   };
 }
 
@@ -161,9 +168,22 @@ export function isBackupDue(
  * starts the backup over.
  */
 export function backupTarget(config: BackupConfig): string {
+  if (config.target === "google-drive") {
+    return "google-drive";
+  }
+
   const place = config.target === "github" ? `github:${config.repo}` : "downloads";
 
   return `${place}:${config.format}`;
+}
+
+/*
+ * The file type a backup is made in: Google Drive always gets HTML,
+ * which it turns into a Google Doc - Chrome's service worker can't
+ * draw a Word file's pictures and formulas.
+ */
+export function backupFormat(config: BackupConfig): BackupFormat {
+  return config.target === "google-drive" ? "html" : config.format;
 }
 
 /*

@@ -20,7 +20,12 @@ import {
 import type { NotionBlock } from "./notion-blocks.ts";
 import { initI18n, t } from "./i18n.ts";
 import { decodeBase64, copyToArrayBuffer, encodeBlobBase64 } from "./zip.ts";
-import { uploadToCloudDestinations } from "./cloud-destinations.ts";
+import {
+  backupToGoogleDrive,
+  googleDrive,
+  signInToGoogleDrive,
+  uploadToCloudDestinations,
+} from "./cloud-destinations.ts";
 import { asciiFileName, isSafeFileName } from "./file-names.ts";
 import {
   downloadByLink,
@@ -52,8 +57,10 @@ import type {
 } from "./conversation-list.ts";
 import {
   BACKUP_CONFIG_KEY,
+  BACKUP_FOLDER,
   BACKUP_SAVED_KEY,
   BACKUP_STATUS_KEY,
+  backupFormat,
   backupStatus,
   backupTarget,
   buildBackupFiles,
@@ -64,6 +71,7 @@ import {
   type BackupFormat,
   type BackupStatus,
 } from "./auto-backup.ts";
+import { hasChosenChats, isChosenChat, loadChosenChats } from "./backup-chats.ts";
 import { RELEASE_NOTES, WHATS_NEW_OFF_KEY } from "./release-notes.ts";
 import {
   UPDATE_CHECK_INTERVAL_MS,
@@ -1549,7 +1557,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
  * off. Each due site's tab lists its chats, and those that are new
  * or have changed since the last backup are loaded one at a time,
  * built into files and saved: into Downloads, over their old copy,
- * or into GitHub, a commit at a time. A chat counts as backed up
+ * into GitHub, a commit at a time, or into Google Drive, each into
+ * its own Google Doc. A chat counts as backed up
  * only once its files are saved, so a backup cut short (the tab
  * closed, the browser quit) goes on where it stopped next time.
  */
@@ -1867,7 +1876,13 @@ async function backupSite(
 ): Promise<SiteBackup> {
   const target = backupTarget(config);
   const result: SiteBackup = { saved: 0, failed: 0 };
+  const chosen = config.chats === "chosen" ? await loadChosenChats() : null;
   let conversations: ConversationSummary[];
+
+  // Only the chats picked in the popup: a site with none isn't listed
+  if (chosen && !hasChosenChats(site, chosen)) {
+    return result;
+  }
 
   try {
     conversations = await listAllConversations(tabId, site);
@@ -1900,14 +1915,20 @@ async function backupSite(
 
   try {
     for (const conversation of conversations) {
-      if (!needsSaving(conversation, saved)) {
+      if (!needsSaving(conversation, saved) || (chosen && !isChosenChat(conversation, chosen))) {
         continue;
       }
 
       let files: BackupFile[];
 
       try {
-        files = await loadBackupFiles(tabId, site, conversation, config.format, settings);
+        files = await loadBackupFiles(
+          tabId,
+          site,
+          conversation,
+          backupFormat(config),
+          settings,
+        );
         failuresInARow = 0;
       } catch (error) {
         if (error instanceof TabUnavailableError) {
@@ -1931,6 +1952,16 @@ async function backupSite(
           await saveBackupDownload(file);
         }
 
+        await rememberBackedUp(target, site, [conversation]);
+        result.saved++;
+      } else if (config.target === "google-drive") {
+        // HTML has its pictures inside: one file, the chat's Google Doc
+        await backupToGoogleDrive({
+          folder: [BACKUP_FOLDER, CHAT_SITE_NAMES[site]],
+          key: `${site}:${conversation.id}`,
+          name: (files[0].path.split("/").pop() ?? "").replace(/\.html$/, ""),
+          html: files[0].blob,
+        });
         await rememberBackedUp(target, site, [conversation]);
         result.saved++;
       } else {
@@ -1979,6 +2010,21 @@ async function runBackup(force: boolean): Promise<BackupStatus> {
       : !(await getStoredToken()) || !(await hasGitHubAccess())
         ? t("github.error.notConnected")
         : null;
+
+    if (problem) {
+      status = { ...status, error: problem };
+      await saveStatus();
+      return status;
+    }
+  }
+
+  if (config.target === "google-drive") {
+    const problem =
+      (await googleDrive.account()) === null
+        ? t("drive.error.notConnected")
+        : !(await chrome.permissions.contains({ origins: googleDrive.hostPermissions }))
+          ? t("drive.error.permission")
+          : null;
 
     if (problem) {
       status = { ...status, error: problem };
@@ -2114,6 +2160,30 @@ chrome.storage.onChanged.addListener((changes, area) => {
       devError("AI Exporter: couldn't schedule the backup", error);
     });
   }
+});
+
+/*
+ * The popup's "Sign in" for Google Drive. Run here: the popup closes
+ * as Google's window opens. Chrome would stop a quiet service worker
+ * while the person signs in, so it's kept awake meanwhile.
+ */
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type !== "GOOGLE_DRIVE_SIGN_IN" || !isOwnExtensionSender(sender)) {
+    return false;
+  }
+
+  const keepAlive = setInterval(() => {
+    void chrome.runtime.getPlatformInfo();
+  }, BACKUP_KEEPALIVE_MS);
+
+  signInToGoogleDrive()
+    .then(
+      (account) => sendResponse({ success: true, data: { account } }),
+      (error) => sendResponse({ success: false, error: errorText(error) }),
+    )
+    .finally(() => clearInterval(keepAlive));
+
+  return true;
 });
 
 /*

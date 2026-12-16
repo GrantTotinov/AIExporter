@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OPTIONS_HTML from "../public/options.html?raw";
 import en from "../src/locales/en.json";
+import { fakeDrive, googleSignIn } from "./fake-drive";
 import de from "../src/locales/de.json";
 import {
   DEFAULT_PDF_SETTINGS,
@@ -800,10 +801,31 @@ describe("options page", () => {
           target: "downloads",
           repo: "",
           format: "html",
+          chats: "all",
         }),
       );
       expect(byId("backup-details").hidden).toBe(false);
       expect(storageSet).not.toHaveBeenCalled();
+    });
+
+    it("keeps only the chats chosen in the popup, and says how many", async () => {
+      localStored = {
+        autoBackup: { enabled: true },
+        autoBackupChosen: { "chatgpt.com/c/1": "One", "claude.ai/chat/2": "Two" },
+      };
+
+      await loadOptionsPage();
+
+      expect(byId("backupChatsRow").hidden).toBe(true);
+      commit(byId<HTMLInputElement>("backupChats"), "chosen");
+
+      await vi.waitFor(() => expect(localStored.autoBackup).toMatchObject({ chats: "chosen" }));
+      await vi.waitFor(() =>
+        expect(byId("backupChatsNote").textContent).toBe(
+          en["options.backup.chats.note"].replace("{{count}}", "2"),
+        ),
+      );
+      expect(byId("backupChatsRow").hidden).toBe(false);
     });
 
     it("offers only private GitHub repositories", async () => {
@@ -919,6 +941,120 @@ describe("options page: Google's image server (Gemini pictures)", () => {
     await vi.advanceTimersByTimeAsync(10);
 
     expect(byId("googleImagesAccess").hidden).toBe(false);
+  });
+});
+
+describe("options page: Google Drive", () => {
+  const REDIRECT = "https://abcdefghijklmnop.chromiumapp.org/";
+  let drive: ReturnType<typeof fakeDrive>;
+
+  beforeEach(() => {
+    drive = fakeDrive();
+  });
+
+  /* identity: whether the browser's sign-in API is there already (Firefox) or optional (Chrome) */
+  async function loadWithGoogle(identity: boolean): Promise<void> {
+    await loadOptionsPage();
+    vi.stubGlobal("fetch", drive.fetch);
+    (await import("../src/cloud-destinations")).GOOGLE_OAUTH.clientId = "client-1";
+
+    if (identity) {
+      (globalThis as unknown as { chrome: Record<string, unknown> }).chrome.identity = {
+        getRedirectURL: () => REDIRECT,
+        launchWebAuthFlow: googleSignIn(REDIRECT, () => "tok1"),
+      };
+    }
+  }
+
+  it("signs in from the click once Google's host is allowed, then offers copies of downloads", async () => {
+    await loadWithGoogle(true);
+
+    await vi.waitFor(() =>
+      expect(byId("drive-status").textContent).toBe(en["options.notion.statusDisconnected"]),
+    );
+    expect(byId("drive-copies-row").hidden).toBe(true);
+
+    byId<HTMLButtonElement>("drive-connect").click();
+
+    expect(permissionsRequest).toHaveBeenCalledWith({
+      origins: ["https://www.googleapis.com/*"],
+    });
+    await vi.waitFor(() =>
+      expect(byId("drive-status").textContent).toBe("Connected as me@example.com"),
+    );
+    expect(byId("drive-connect").hidden).toBe(true);
+    expect(byId("drive-disconnect").hidden).toBe(false);
+    expect(byId("drive-copies-row").hidden).toBe(false);
+    expect(localStored.googleDrive).toMatchObject({ token: "tok1", account: "me@example.com" });
+
+    const copies = byId<HTMLInputElement>("driveCopies");
+
+    copies.checked = true;
+    copies.dispatchEvent(new Event("change", { bubbles: true }));
+
+    await vi.waitFor(() => expect(localStored.googleDriveCopies).toBe(true));
+    // Kept on this computer, apart from the synced settings
+    await vi.runOnlyPendingTimersAsync();
+    expect(storageSet).not.toHaveBeenCalled();
+
+    byId<HTMLButtonElement>("drive-disconnect").click();
+
+    await vi.waitFor(() =>
+      expect(byId("drive-status").textContent).toBe(en["options.notion.statusDisconnected"]),
+    );
+    expect(localStored.googleDrive).toBeUndefined();
+    expect(byId("drive-copies-row").hidden).toBe(true);
+  });
+
+  it("asks for the browser's sign-in API too where it's optional, and says when it's refused", async () => {
+    allowGithub = false;
+    await loadWithGoogle(false);
+    chrome.runtime.getManifest = () =>
+      ({ version: "3.3.0", optional_permissions: ["identity"] }) as chrome.runtime.Manifest;
+
+    byId<HTMLButtonElement>("drive-connect").click();
+
+    expect(permissionsRequest).toHaveBeenCalledWith({
+      origins: ["https://www.googleapis.com/*"],
+      permissions: ["identity"],
+    });
+    await vi.waitFor(() =>
+      expect(byId("drive-error").textContent).toBe(en["options.drive.permissionDenied"]),
+    );
+    expect(byId("drive-error-row").hidden).toBe(false);
+    expect(drive.fetch).not.toHaveBeenCalled();
+    expect(localStored.googleDrive).toBeUndefined();
+  });
+
+  it("says Google Drive can't be used where the browser has no sign-in API to ask for", async () => {
+    await loadWithGoogle(false);
+
+    byId<HTMLButtonElement>("drive-connect").click();
+
+    await vi.waitFor(() =>
+      expect(byId("drive-error").textContent).toBe(en["drive.error.notSetUp"]),
+    );
+    expect(permissionsRequest).not.toHaveBeenCalled();
+  });
+
+  it("backs up as Google Docs: no file type to pick, and a link to connect first", async () => {
+    localStored = { autoBackup: { enabled: true, target: "google-drive" } };
+    await loadWithGoogle(true);
+
+    expect(byId("backupFormatRow").hidden).toBe(true);
+    expect(byId("backupDriveRow").hidden).toBe(false);
+    await vi.waitFor(() =>
+      expect(byId("backupDriveNote").textContent).toContain(en["options.backup.drive.connect"]),
+    );
+    expect(byId("backupDriveNote").querySelector("a")?.getAttribute("href")).toBe("#google-drive");
+
+    byId<HTMLButtonElement>("drive-connect").click();
+
+    await vi.waitFor(() =>
+      expect(byId("backupDriveNote").textContent).toBe(
+        en["options.backup.drive.note"].replace("{{folder}}", "AI Exporter backup/…"),
+      ),
+    );
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
   "icons": {
@@ -18,13 +18,15 @@
     "downloads",
     "storage"
   ],
+  "optional_permissions": ["identity"],
   "optional_host_permissions": [
     "https://github.com/*",
     "https://api.github.com/*",
     "https://api.notion.com/*",
     "https://*.googleusercontent.com/*",
     "https://app.drime.cloud/*",
-    "https://*.r2.cloudflarestorage.com/*"
+    "https://*.r2.cloudflarestorage.com/*",
+    "https://www.googleapis.com/*"
   ],
   "background": {
     "service_worker": "background.js",

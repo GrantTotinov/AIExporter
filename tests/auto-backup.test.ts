@@ -5,6 +5,7 @@ import {
   DEFAULT_BACKUP_CONFIG,
   backupConfig,
   backupFileBase,
+  backupFormat,
   backupTarget,
   buildBackupFiles,
   isBackupDue,
@@ -74,16 +75,38 @@ describe("the backup's settings", () => {
       target: "downloads",
       repo: "",
       format: "html",
+      chats: "all",
     });
   });
 
   it("put anything unknown back to its default", () => {
     expect(
-      backupConfig({ enabled: "yes", every: "minute", target: "ftp", repo: 5, format: "pdf" }),
+      backupConfig({
+        enabled: "yes",
+        every: "minute",
+        target: "ftp",
+        repo: 5,
+        format: "pdf",
+        chats: "some",
+      }),
     ).toEqual(DEFAULT_BACKUP_CONFIG);
     expect(
-      backupConfig({ enabled: true, every: "week", target: "github", repo: "me/chats", format: "md" }),
-    ).toEqual({ enabled: true, every: "week", target: "github", repo: "me/chats", format: "md" });
+      backupConfig({
+        enabled: true,
+        every: "week",
+        target: "github",
+        repo: "me/chats",
+        format: "md",
+        chats: "chosen",
+      }),
+    ).toEqual({
+      enabled: true,
+      every: "week",
+      target: "github",
+      repo: "me/chats",
+      format: "md",
+      chats: "chosen",
+    });
   });
 
   it("start over for a new place or file type", () => {
@@ -99,6 +122,17 @@ describe("the backup's settings", () => {
     expect(backupTarget({ ...DEFAULT_BACKUP_CONFIG, repo: "me/chats" })).toBe(
       backupTarget(DEFAULT_BACKUP_CONFIG),
     );
+  });
+
+  it("back up into Google Drive as Google Docs made from HTML, whatever file type was picked", () => {
+    const drive = backupConfig({ ...DEFAULT_BACKUP_CONFIG, target: "google-drive", format: "md" });
+
+    expect(drive.target).toBe("google-drive");
+    expect(backupFormat(drive)).toBe("html");
+    expect(backupFormat({ ...drive, target: "downloads" })).toBe("md");
+    // The file type doesn't make a new place in Drive: the same Docs
+    expect(backupTarget(drive)).toBe(backupTarget({ ...drive, format: "json" }));
+    expect(backupTarget(drive)).not.toBe(backupTarget({ ...drive, target: "downloads" }));
   });
 });
 

@@ -1781,6 +1781,11 @@
           d="M4 16.5v2A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5v-2"
         />
       </symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24">
+        <path
+          d="M7.2 18.5h10.3a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1a4.75 4.75 0 0 0 .6 9.4z"
+        />
+      </symbol>
       <symbol id="i-folder" viewBox="0 0 24 24">
         <path
           d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"
@@ -1992,6 +1997,10 @@
           <a class="nav-link" href="#notion">
             <svg class="icon" aria-hidden="true"><use href="#i-notion" /></svg>
             <span data-i18n="options.notion.title">Notion</span>
+          </a>
+          <a class="nav-link" href="#google-drive">
+            <svg class="icon" aria-hidden="true"><use href="#i-cloud" /></svg>
+            <span data-i18n="options.drive.title">Google Drive</span>
           </a>
           <a class="nav-link" href="#drime">
             <svg class="icon" aria-hidden="true"><use href="#i-upload" /></svg>
@@ -2512,6 +2521,61 @@
 
             <div
               class="setting"
+              data-help="options.backup.chats.help"
+              data-tip="options.backup.chats.tip"
+            >
+              <div class="setting-head">
+                <span class="setting-icon" aria-hidden="true">
+                  <svg class="icon"><use href="#i-chat" /></svg>
+                </span>
+                <div class="setting-text">
+                  <div class="setting-title-row">
+                    <label
+                      class="setting-title"
+                      for="backupChats"
+                      data-i18n="options.backup.chats.title"
+                      >Which chats</label
+                    >
+                    <button
+                      type="button"
+                      class="help-button"
+                      aria-label="What does this do?"
+                      data-i18n-aria-label="options.moreInfo"
+                    >
+                      ?
+                    </button>
+                  </div>
+                  <p
+                    class="setting-desc"
+                    id="backupChats-desc"
+                    data-i18n="options.backup.chats.desc"
+                  >
+                    Every chat, or only the ones you choose in the popup.
+                  </p>
+                </div>
+              </div>
+              <div class="setting-control">
+                <span class="select">
+                  <select id="backupChats" aria-describedby="backupChats-desc">
+                    <option value="all" data-i18n="options.backup.chats.all">
+                      All chats
+                    </option>
+                    <option value="chosen" data-i18n="options.backup.chats.chosen">
+                      Only the chats I choose
+                    </option>
+                  </select>
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#i-chevron" />
+                  </svg>
+                </span>
+              </div>
+              <div class="setting-extra" id="backupChatsRow" hidden>
+                <p class="backup-note" id="backupChatsNote" aria-live="polite"></p>
+              </div>
+            </div>
+
+            <div
+              class="setting"
               data-help="options.backup.target.help"
               data-tip="options.backup.target.tip"
             >
@@ -2557,6 +2621,12 @@
                     <option value="github" data-i18n="options.backup.target.github">
                       GitHub repository
                     </option>
+                    <option
+                      value="google-drive"
+                      data-i18n="options.backup.target.drive"
+                    >
+                      Google Drive (Google Docs)
+                    </option>
                   </select>
                   <svg class="icon" aria-hidden="true">
                     <use href="#i-chevron" />
@@ -2578,10 +2648,14 @@
                 </span>
                 <p class="backup-note" id="backupRepoNote" aria-live="polite"></p>
               </div>
+              <div class="setting-extra" id="backupDriveRow" hidden>
+                <p class="backup-note" id="backupDriveNote" aria-live="polite"></p>
+              </div>
             </div>
 
             <div
               class="setting"
+              id="backupFormatRow"
               data-help="options.backup.format.help"
               data-tip="options.backup.format.tip"
             >
@@ -4058,6 +4132,134 @@
                 </button>
               </div>
               <p class="notion-key-error" id="notion-key-error" role="alert" hidden></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================ GOOGLE DRIVE ================== -->
+        <section class="card" id="google-drive" aria-labelledby="drive-title">
+          <header class="card-header">
+            <span class="card-icon" aria-hidden="true">
+              <svg class="icon"><use href="#i-cloud" /></svg>
+            </span>
+            <div>
+              <h2
+                class="card-title"
+                id="drive-title"
+                data-i18n="options.drive.title"
+              >
+                Google Drive
+              </h2>
+              <p class="card-subtitle" data-i18n="options.drive.subtitle">
+                Save chats into your own Google Drive, as Google Docs or as
+                files.
+              </p>
+            </div>
+          </header>
+
+          <div
+            class="setting"
+            data-help="options.drive.help"
+            data-tip="options.drive.tip"
+          >
+            <div class="setting-head">
+              <span class="setting-icon" aria-hidden="true">
+                <svg class="icon"><use href="#i-upload" /></svg>
+              </span>
+              <div class="setting-text">
+                <div class="setting-title-row">
+                  <span
+                    class="setting-title"
+                    data-i18n="options.drive.saveTitle"
+                    >Save chats to Google Drive</span
+                  >
+                  <button
+                    type="button"
+                    class="help-button"
+                    aria-label="What does this do?"
+                    data-i18n-aria-label="options.moreInfo"
+                  >
+                    ?
+                  </button>
+                </div>
+                <p class="setting-desc">
+                  <span class="status" id="drive-status" role="status"
+                    >Not connected</span
+                  >
+                </p>
+              </div>
+            </div>
+            <div class="setting-control">
+              <button
+                type="button"
+                class="button button--primary"
+                id="drive-connect"
+                data-i18n="options.drive.connect"
+              >
+                Connect Google Drive
+              </button>
+              <button
+                type="button"
+                class="button button--danger"
+                id="drive-disconnect"
+                data-i18n="options.notion.disconnect"
+                hidden
+              >
+                Disconnect
+              </button>
+            </div>
+            <div class="setting-extra" id="drive-error-row" hidden>
+              <p class="notion-key-error" id="drive-error" role="alert"></p>
+            </div>
+          </div>
+
+          <div
+            class="setting setting--switch"
+            id="drive-copies-row"
+            data-help="options.drive.copies.help"
+            data-tip="options.drive.copies.tip"
+            hidden
+          >
+            <div class="setting-head">
+              <span class="setting-icon" aria-hidden="true">
+                <svg class="icon"><use href="#i-folder" /></svg>
+              </span>
+              <div class="setting-text">
+                <div class="setting-title-row">
+                  <label
+                    class="setting-title"
+                    for="driveCopies"
+                    data-i18n="options.drive.copies.title"
+                    >Upload every file I save too</label
+                  >
+                  <button
+                    type="button"
+                    class="help-button"
+                    aria-label="What does this do?"
+                    data-i18n-aria-label="options.moreInfo"
+                  >
+                    ?
+                  </button>
+                </div>
+                <p
+                  class="setting-desc"
+                  id="driveCopies-desc"
+                  data-i18n="options.drive.copies.desc"
+                >
+                  A copy of each download goes to the AI Exporter folder.
+                </p>
+              </div>
+            </div>
+            <div class="setting-control">
+              <span class="switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  id="driveCopies"
+                  aria-describedby="driveCopies-desc"
+                />
+                <span class="switch-track" aria-hidden="true"></span>
+              </span>
             </div>
           </div>
         </section>

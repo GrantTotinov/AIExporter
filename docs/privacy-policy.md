@@ -1,9 +1,9 @@
 AIExporter
 Privacy Policy for AIExporter
 
-Effective date: December 7, 2026
+Effective date: December 15, 2026
 
-AIExporter (formerly AI Exporter / GPTChatDownloader) is a browser extension that allows users to export their conversations on ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Microsoft Copilot, Mistral Le Chat, Meta AI, Kimi, Doubao, Qwen, Qianwen, Tencent Yuanbao and Z.ai as PDF, Word, HTML, an image (PNG), Markdown, plain text, JSON, CSV or Excel, copy conversations to the clipboard, open the data export that ChatGPT or Claude provides, gather chats from several AI sites into one file (a collection), optionally save exports directly to a GitHub repository or a Notion workspace or upload them to the user's Drime Cloud account, and, when the user turns it on, back up new and changed conversations automatically into the Downloads folder or a private GitHub repository.
+AIExporter (formerly AI Exporter / GPTChatDownloader) is a browser extension that allows users to export their conversations on ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Microsoft Copilot, Mistral Le Chat, Meta AI, Kimi, Doubao, Qwen, Qianwen, Tencent Yuanbao and Z.ai as PDF, Word, HTML, an image (PNG), Markdown, plain text, JSON, CSV or Excel, copy conversations to the clipboard, open the data export that ChatGPT or Claude provides, gather chats from several AI sites into one file (a collection), optionally save exports directly to a GitHub repository, a Notion workspace or the user's own Google Drive, or upload them to the user's Drime Cloud account, and, when the user turns it on, back up new and changed conversations automatically into the Downloads folder, a private GitHub repository or the user's Google Drive.
 
 This Privacy Policy explains what information AIExporter processes, how it is used, and where it is stored.
 
@@ -65,6 +65,11 @@ Drime Cloud account information
 If you choose to connect Drime Cloud, you paste an access token you created in your Drime Cloud account. AIExporter uses it to check the token and read your account's email address (or, without one, its name), which the Settings page shows, and to upload your exports.
 
 The Drime Cloud access token is stored locally in the browser using the extension's local storage. The extension does not receive or store your Drime Cloud password.
+Google Drive account information
+
+If you choose to connect Google Drive, you sign in to your Google account in a Google sign-in window that the browser opens (through its identity API). AIExporter asks Google only for the "drive.file" permission, which lets it see and change only the files and folders that AIExporter itself made in your Drive, and nothing else in it. Google gives AIExporter an access token, valid for about an hour, which it uses to read your Google account's email address (or, without one, its name), which the Settings page shows, and to save files into your Drive.
+
+The Google access token, the time it runs out and your account's email address are stored locally in the browser using the extension's local storage. The extension does not receive or store your Google password.
 
 2. How Information Is Used
 
@@ -85,6 +90,8 @@ AIExporter does not send GitHub exports to a server operated by the developer.
 Automatic backup
 
 When you turn on Automatic backup in the settings, AIExporter regularly (every hour, day or week, as you choose) asks the supported chat sites that are open in your browser's tabs for the list of your conversations, using your existing session on each site, and loads the conversations that are new or have changed since the last backup - the same way Save many chats does. It saves them as files either to your Downloads folder, through the browser's download functionality, or to the private GitHub repository you selected, through GitHub's API. AIExporter never opens a chat site for a backup, leaves tabs in private (incognito) windows alone, and does not send backups to a server operated by the developer. Turning Automatic backup off stops it.
+
+When Google Drive is the place chosen for the backup, each conversation is sent directly to Google Drive's API (www.googleapis.com) as a web page (HTML), which Google turns into a Google Doc in the "AI Exporter backup" folder of your Drive. When the conversation changes, the same Google Doc is updated instead of a new one being made.
 Notion export
 
 When you explicitly choose Save to Notion, the selected messages are sent directly to Notion's API (api.notion.com) and saved as a new page inside the Notion page you selected. Images from the conversation are not sent to Notion.
@@ -95,6 +102,13 @@ Drime Cloud upload
 While Drime Cloud is connected, each file you save from the popup, from Save many chats or from the data export page is also uploaded to your Drime Cloud account: AIExporter asks Drime Cloud's API (app.drime.cloud) for an upload address, sends the file to Drime Cloud's storage (Cloudflare R2, *.r2.cloudflarestorage.com) and registers it in your account. Automatic backups are not uploaded.
 
 AIExporter does not send Drime Cloud uploads to a server operated by the developer.
+Google Drive
+
+When you explicitly choose Save to Google Drive in the popup, the selected messages are sent directly from your browser to Google Drive's API (www.googleapis.com) and saved in the "AI Exporter" folder of your Drive, either as a Google Doc (Google turns the Word export into one) or as a file of the type you picked. Saving the same chat as a Google Doc again updates that Google Doc. The folder may be moved anywhere in your Drive, including a shared drive. The files uploaded to the conversation are saved in a folder next to the Google Doc. If you turn on "Upload every file I save too" under Google Drive in the settings, each file you save from the popup, from Save many chats, from the collection or from the data export page is also uploaded, as it is, to the same folder.
+
+AIExporter does not send Google Drive files to a server operated by the developer.
+
+AIExporter's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements. AIExporter uses the Google Drive access only to save the files you ask it to save into your own Drive, does not read your other Drive files, does not use the information for advertising, and does not transfer it to anyone.
 Collection
 
 When you choose Add to collection, the chat (or the messages you picked from it), with its pictures and uploaded files, is kept in the browser's own storage (IndexedDB) on your device, so that you can later save several chats as one file. It is never uploaded by the collection itself, and it stays there until you remove it, clear the collection or remove the extension.
@@ -126,6 +140,13 @@ Drime Cloud Authorization
 Drime Cloud integration is optional. AIExporter asks the browser for permission to reach app.drime.cloud and Drime Cloud's storage (*.r2.cloudflarestorage.com) only when you connect Drime Cloud.
 
 You connect Drime Cloud with an access token you create in your Drime Cloud account. You can disconnect Drime Cloud at any time from the extension's Settings page, which removes the stored token. You can also delete the token in your Drime Cloud account.
+Google Drive Authorization
+
+Google Drive integration is optional. AIExporter asks the browser for permission to reach Google Drive's API (www.googleapis.com), and in Chrome and Edge for the browser's sign-in API ("identity"), only when you connect Google Drive.
+
+You connect Google Drive by signing in to Google in a window that Google itself shows; AIExporter never sees your password. When the hour-long access runs out, AIExporter asks Google for a new one without showing anything; if Google needs you to sign in again, the popup or the automatic backup says so and you sign in again from there or from the Settings page.
+
+You can disconnect Google Drive at any time from the extension's Settings page, which removes the stored token and asks Google to revoke it. You can also remove AIExporter's access in your Google Account, under Security, Third-party apps & services. The files already saved stay in your Drive.
 
 4. Data Storage
 
@@ -141,7 +162,10 @@ GitHub and Notion access tokens
 
 The GitHub access token is stored locally in Chrome extension storage on the user's device.
 
-It is removed when the user disconnects GitHub through the extension or when the token is detected to be invalid or revoked. The Notion integration key is stored and removed the same way, and so is the Drime Cloud access token, with the email address or name of the Drime Cloud account it belongs to.
+It is removed when the user disconnects GitHub through the extension or when the token is detected to be invalid or revoked. The Notion integration key is stored and removed the same way, and so is the Drime Cloud access token, with the email address or name of the Drime Cloud account it belongs to, and the Google Drive access token, with the time it runs out and the email address or name of the Google account it belongs to.
+Google Drive folders and backups
+
+While Google Drive is connected, the identifiers of the folders AIExporter made in your Drive, and the identifier of each conversation (for the automatic backup) or its address (for the popup) with the identifier of the Google Doc or file it was saved to, are kept in the extension's local storage, so that the same folder and the same Google Doc are used again rather than new ones being made. The folders and Google Docs also carry a small private mark (a Drive "app property") with the same names and identifiers, which only AIExporter can see, so that they are found again after the extension is reinstalled. No conversation titles or content are kept by AIExporter.
 Extension settings
 
 Export preferences, such as heading style, timestamp preference, message spacing, the file name pattern, whether sources and the AI's thinking are included, and export format, are stored using Chrome's extension storage so that the selected preferences can be used across browser sessions. The name of the GitHub repository and the ID of the Notion page an export was last saved to are kept in the extension's local storage, so that the popup can suggest them again.
@@ -150,7 +174,7 @@ Chats saved with Save many chats
 Once a ZIP file made by Save many chats has been saved to your computer, the identifiers of the conversations it holds, and the time each one was last used, are kept in the extension's local storage, so that Save many chats can show which conversations are saved already and offer just the ones not saved yet or changed since. No conversation titles or content are kept. Removing the extension removes this list.
 Automatic backup
 
-The automatic backup's settings (whether it is on, how often it runs, where it saves, the file type and the name of the GitHub repository), the identifiers of the conversations it has saved with the time each one was last used, and the outcome of the last backup (when it ran, how many conversations it saved, and any error message) are kept in the extension's local storage. No conversation titles or content are kept. Removing the extension removes this information.
+The automatic backup's settings (whether it is on, how often it runs, where it saves, the file type and the name of the GitHub repository), the identifiers of the conversations it has saved with the time each one was last used, and the outcome of the last backup (when it ran, how many conversations it saved, and any error message) are kept in the extension's local storage. When the backup is set to only the chats you choose, the address and title of each chat you chose are kept there too. No other conversation titles, and no conversation content, are kept. Removing the extension removes this information.
 Update status
 
 The version number of the newest AIExporter release and the time of the last update check are stored in the extension's local storage, so that the popup can show whether the installed version is up to date.
@@ -170,11 +194,12 @@ The extension communicates with the following external services when their funct
     GitHub (github.com and api.github.com) — when the user connects GitHub, explicitly saves an export to GitHub, or turns on automatic backup into a GitHub repository.
     Notion (api.notion.com) — when the user connects Notion, picks a page, or explicitly saves an export to Notion.
     Drime Cloud (app.drime.cloud, and its storage on *.r2.cloudflarestorage.com) — when the user connects Drime Cloud, and, while it is connected, to upload each file the user saves (see Drime Cloud upload).
+    Google (accounts.google.com, www.googleapis.com and oauth2.googleapis.com) — when the user connects Google Drive (to sign in), saves an export to Google Drive, turns on automatic backup into Google Drive or turns on the copy of every download (to save the files), and disconnects Google Drive (to revoke the access token).
     Microsoft Copilot (copilot.microsoft.com), Kimi (www.kimi.com and www.kimi.ai), Doubao (www.doubao.com), Qwen (chat.qwen.ai), Qianwen (www.qianwen.com and chat2-api.qianwen.com), Tencent Yuanbao (yuanbao.tencent.com) and Z.ai (chat.z.ai) — to access the currently open conversation, or the list of your conversations for Save many chats, using the user's existing session on that site.
     Mistral Le Chat (chat.mistral.ai) and Meta AI (www.meta.ai) — no requests are made; the conversation is read from the open page.
     Chrome Web Store or Firefox Add-ons (addons.mozilla.org) — to check whether a newer version of AIExporter is available. In Chrome, this check goes through the browser's own extension update service. In Firefox, the extension asks the public addons.mozilla.org API for AIExporter's current version, sending only AIExporter's public add-on ID and no cookies. No conversation content or personal data is included in either check.
 
-GitHub, Notion and Drime Cloud receive information according to the functionality and permissions authorized by the user.
+GitHub, Notion, Google and Drime Cloud receive information according to the functionality and permissions authorized by the user.
 
 No conversation content is sent to the developer's own servers, regardless of export format.
 
@@ -193,6 +218,7 @@ You can:
     Choose whether to save an export to Notion, and which Notion page receives it.
     Disconnect Notion from the extension's Settings page.
     Connect or disconnect Drime Cloud from the extension's Settings page.
+    Choose whether to save an export to Google Drive, turn on or off the copy of every download to Google Drive, and connect or disconnect Google Drive from the extension's Settings page.
     Remove chats from the collection, or clear it.
     Remove the extension from Chrome.
 
@@ -209,11 +235,12 @@ The extension:
     Does not operate a server for user conversation data, for any export format.
     Stores the GitHub access token locally rather than in synchronized Chrome storage.
     Does not store GitHub passwords.
-    Stores the Notion integration key and the Drime Cloud access token locally rather than in synchronized Chrome storage.
-    Sends conversation content to GitHub, Notion or Drime Cloud only when the user explicitly chooses a GitHub or Notion export, turns on automatic backup into a GitHub repository, or connects Drime Cloud.
-    Uses HTTPS when communicating with the supported AI chat sites, GitHub, Notion, Drime Cloud and add-on store endpoints.
+    Stores the Notion integration key, the Drime Cloud access token and the Google Drive access token locally rather than in synchronized Chrome storage.
+    Asks Google only for access to the files AIExporter itself makes in your Drive ("drive.file").
+    Sends conversation content to GitHub, Notion, Google Drive or Drime Cloud only when the user explicitly chooses a GitHub, Notion or Google Drive export, turns on automatic backup into a GitHub repository or Google Drive, turns on the copy of every download to Google Drive, or connects Drime Cloud.
+    Uses HTTPS when communicating with the supported AI chat sites, GitHub, Notion, Google, Drime Cloud and add-on store endpoints.
 
-No method of electronic storage or transmission can guarantee absolute security. Users should take appropriate care when exporting sensitive conversations to external destinations such as GitHub, Notion or Drime Cloud.
+No method of electronic storage or transmission can guarantee absolute security. Users should take appropriate care when exporting sensitive conversations to external destinations such as GitHub, Notion, Google Drive or Drime Cloud.
 
 8. Third-Party Services
 
@@ -268,6 +295,11 @@ Drime Cloud
 Drime Cloud integration uses an access token created by the user, and Drime Cloud's API.
 
 When a user chooses to use Drime Cloud integration, Drime Cloud processes the information according to its own terms and privacy practices.
+Google Drive
+
+Google Drive integration uses Google's OAuth 2.0 sign-in, through the browser's identity API, and the Google Drive API.
+
+When a user chooses to use Google Drive integration, Google processes the information according to its own terms and privacy practices.
 
 9. Children's Privacy
 

@@ -5,7 +5,7 @@ A free browser extension for Chrome, Edge and Firefox that exports your ChatGPT,
 ## Free, source-available, and local
 
 - **Free.** No account, no subscription, no paid tier, no ads.
-- **Local.** Conversations are read and turned into files right in your browser. There's no AI Exporter server and no analytics or tracking: the extension only talks to the chat service you're exporting from, to GitHub, Notion or Drime Cloud if you use those features, and to the browser's add-on store to check for updates. See the [privacy policy](./docs/privacy-policy.md).
+- **Local.** Conversations are read and turned into files right in your browser. There's no AI Exporter server and no analytics or tracking: the extension only talks to the chat service you're exporting from, to GitHub, Notion, Google Drive or Drime Cloud if you use those features, and to the browser's add-on store to check for updates. See the [privacy policy](./docs/privacy-policy.md).
 - **Source-available.** The complete source code is here on GitHub, so you can read exactly what the extension does, build it yourself, or send a fix. It's free for personal and other noncommercial use (see [License](#license)).
 
 ## Why this exists
@@ -38,9 +38,9 @@ Microsoft Copilot, Kimi, Doubao, Qwen, Qianwen (Tongyi), Tencent Yuanbao and Z.a
 - **Copies** the whole conversation to your clipboard in one click, as Markdown and as formatted text at once: pasted into Word, Google Docs or an email it keeps its headings, lists, tables and code; pasted into a notes app or a text box it's Markdown.
 - **Keyboard shortcuts:** <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> opens AI Exporter, and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> copies the open chat without opening anything. **Settings → Keyboard shortcuts** shows the keys you have and takes you to the browser's page for changing them.
 - **Saves many chats at once:** **Save many chats** lists all your chats on the site, with a search and date filters, and saves the ones you tick into one ZIP file. It remembers which chats it saved, so the next time **Not saved yet, or changed since** picks just the new and changed ones, to keep a backup up to date.
-- **Backs up your chats by itself:** turn on **Settings → Automatic backup**, and every hour, day or week the chats that are new or have changed are saved on their own, from each chat site open in a tab, into a folder in Downloads or a private GitHub repository. See [Automatic backup](#automatic-backup).
+- **Backs up your chats by itself:** turn on **Settings → Automatic backup**, and every hour, day or week the chats that are new or have changed are saved on their own, from each chat site open in a tab, into a folder in Downloads, a private GitHub repository or Google Drive. See [Automatic backup](#automatic-backup).
 - **Lets you pick the messages** before exporting: tick them one by one, select all, only your questions, only the answers, or swap what's selected. Shift+click selects a range, and you can show messages in full to read them.
-- **Saves straight to a GitHub repo or a Notion page** (see below) instead of downloading.
+- **Saves straight to a GitHub repo, a Notion page or Google Drive** (see below) instead of downloading, Google Drive as a real Google Doc.
 - **Opens it in Google Docs:** **Google Docs** under the popup's main buttons copies the chat with its formatting and opens a new Google Doc to paste it into.
 - **Continues the chat in another AI:** **Continue in…** copies the conversation with a short instruction ahead of it and opens the assistant you pick (ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Copilot, Kimi, Qwen and the rest) in a new tab, so you can paste it and pick up where you left off. A very long chat keeps its first question and its latest messages.
 - **Cites it:** **Cite** gives a ready reference to the conversation in APA, MLA and Chicago style, with the AI tool, the model when known, the date and the link, each with its own copy button.
@@ -92,7 +92,7 @@ Files are named after the site, the conversation, and the date, for example `cla
 
 ### Settings
 
-Click **Settings** at the top of the popup. The settings are grouped into **Language & appearance**, **Saving files**, **Automatic backup**, **Keyboard shortcuts**, **Chat contents**, **PDF documents**, **GitHub** and **Notion**, and the search box finds any of them by name. Point at the **?** next to a setting to see what it does, with a tip. Every change is saved as you make it, and **Restore default settings** at the bottom of the page puts everything back the way it was after installing.
+Click **Settings** at the top of the popup. The settings are grouped into **Language & appearance**, **Saving files**, **Automatic backup**, **Keyboard shortcuts**, **Chat contents**, **PDF documents**, **GitHub**, **Notion**, **Google Drive** and **Drime Cloud**, and the search box finds any of them by name. Point at the **?** next to a setting to see what it does, with a tip. Every change is saved as you make it, and **Restore default settings** at the bottom of the page puts everything back the way it was after installing.
 
 ### Images
 
@@ -109,11 +109,13 @@ Open **Settings → PDF documents** to pick the text size, paper size (A4, Lette
 
 ## Automatic backup
 
-Turn on **Settings → Automatic backup**, then pick how often (every hour, day or week), where (your Downloads folder or a GitHub repository) and the file type (a web page, Markdown, plain text, JSON, CSV or Excel).
+Turn on **Settings → Automatic backup**, then pick how often (every hour, day or week), where (your Downloads folder, a GitHub repository or Google Drive) and the file type (a web page, Markdown, plain text, JSON, CSV or Excel).
 
 - It works from the chat sites you have open. While ChatGPT, Claude, Gemini or another supported site is open in a tab, AI Exporter looks every half hour, and half a minute after the site opens, and saves the chats that are new or have changed since that site's last backup. It never opens a site itself: one that wasn't open is backed up as soon as it is, chats from your phone included. Tabs in private windows are left alone.
 - In Downloads, each chat is a file in `AI Exporter backup/<site>/`, named after the day it began; when the chat goes on, the file is saved again over its old copy. The files are taken off the browser's list of downloads, so a big first backup doesn't fill it. If the browser is set to ask where to save every file, the backup turns itself off and says why: turn that question off in the browser's download settings, or back up to GitHub.
 - On GitHub, [connect GitHub](#saving-to-github) and pick one of your **private** repositories; the chats go into the same folders, many to a commit. A repository made public later gets nothing more.
+- In Google Drive, [connect Google Drive](#saving-to-google-drive) first. Each chat becomes one Google Doc in `AI Exporter backup/<site>/` in your Drive; when the chat goes on, the same Doc is updated, so links to it and its place in Drive stay the same. A Doc you delete is made again at the next backup. The file type isn't asked: Google makes the Docs from the web page export. If Google wants you to sign in again, **Last backup** says so; sign in again under **Settings → Google Drive**.
+- **Which chats:** all of them, or **Only the chats I choose**. With the second, open a chat, click the AI Exporter icon and choose **Back up this chat automatically**: that chat is backed up right away, and again whenever it changes. **Settings → Automatic backup** shows how many are chosen.
 - **Last backup** shows what was saved and what went wrong. Chats that couldn't be saved are tried again next time, and **Back up now** runs a backup right away. Changing the place or the file type starts the backup over there.
 - PDF, Word and pictures aren't offered: Chrome makes backups in its background service worker, which can't draw them. For the same reason, a formula in an HTML backup made by Chrome shows as its TeX source.
 
@@ -135,6 +137,16 @@ This uses GitHub's OAuth **device flow**, the same mechanism CLI tools like the 
 4. Back in the popup, choose **Save as a file**, then **Save to Notion instead**, pick the page to put it in, and save. The chat becomes a new Notion page with real Notion headings, lists, tables, code blocks and equations, so it's as editable as anything written in Notion.
 
 Images aren't copied to Notion: its API only embeds pictures from a public web address.
+
+## Saving to Google Drive
+
+1. Open the extension's **Settings → Google Drive** and click **Connect Google Drive**. The browser asks once whether AI Exporter may reach Google Drive, then Google asks you to pick your account and allow access.
+2. In the popup, choose **Save as a file**, then **Save to Google Drive instead**.
+3. Pick **Google Doc** to get a real, editable Google Doc (made from the Word export, so headings, tables, code, equations and pictures come along), or **Keep as** the file type you chose, and save. It goes into `AI Exporter/<site>/` in your Drive, and **Open in Google Drive** opens it. Files uploaded to the chat go into a folder next to the Doc, and the Doc links to them. Saving the same chat again later updates the same Doc, with the same link, instead of making a new one.
+
+AI Exporter asks Google only for the files it makes itself (the `drive.file` permission): it can't see anything else in your Drive. The folders are found again by a private mark, so you can rename them or move them anywhere in your Drive, a company's shared drive included, and AI Exporter keeps saving into them. Turn on **Upload every file I save too** in the same settings to copy each file you download from the popup, **Save many chats**, the collection or the data export page into `AI Exporter/`, the way Drime Cloud does. Google's access lasts an hour and is renewed without asking; now and then Google wants you to sign in again, and the popup or **Last backup** says so. **Disconnect** removes it, and the files stay in your Drive.
+
+Built from source, Google Drive needs an OAuth client of your own: create one in the Google Cloud console (a **Web application** client, with your extension's redirect address from `chrome.identity.getRedirectURL()` as its redirect URI), enable the Google Drive API, and put the client ID in `GOOGLE_OAUTH.clientId` in `src/cloud-destinations.ts`.
 
 ## A few notes
 
