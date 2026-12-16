@@ -220,7 +220,9 @@ export const drime: CloudDestination = {
  * Clients (see Readme.md, "Saving to Google Drive"). It isn't a
  * secret: Google shows it on its sign-in page.
  */
-export const GOOGLE_OAUTH = { clientId: "" };
+export const GOOGLE_OAUTH = {
+  clientId: "969084635293-adm61d44el2oli5kpemoutros7gl2cat.apps.googleusercontent.com",
+};
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
