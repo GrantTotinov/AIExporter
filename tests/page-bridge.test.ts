@@ -152,6 +152,57 @@ describe("page-bridge.ts conversation pages", () => {
     expect(requested(1).url.searchParams.get("num_turns")).toBe("10");
   });
 
+  it("asks a long chat 10 turns at a time once ChatGPT is too slow with 100", async () => {
+    const longChat = "1b2f7a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b";
+    const page = { messages: [{ id: "b" }] };
+    fetchMock
+      .mockRejectedValueOnce(new DOMException("signal timed out", "TimeoutError"))
+      .mockResolvedValue(jsonResponse(page));
+
+    sendToBridge({
+      type: "AIExporter_API_REQUEST",
+      requestId: "slow-first",
+      conversationId: longChat,
+      cursor: null,
+    });
+
+    expect(await bridgeReply("slow-first")).toMatchObject({
+      type: "AIExporter_API_RESPONSE",
+      data: page,
+    });
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    expect(requested(0).url.searchParams.get("num_turns")).toBe("100");
+    expect(requested(1).url.searchParams.get("num_turns")).toBe("10");
+
+    sendToBridge({
+      type: "AIExporter_API_REQUEST",
+      requestId: "slow-older",
+      conversationId: longChat,
+      cursor: "cursor-456",
+    });
+
+    await bridgeReply("slow-older");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(requested(2).url.searchParams.get("num_turns")).toBe("10");
+  });
+
+  it("says ChatGPT is slow when even 10 turns time out", async () => {
+    fetchMock.mockRejectedValue(new DOMException("signal timed out", "TimeoutError"));
+
+    sendToBridge({
+      type: "AIExporter_API_REQUEST",
+      requestId: "too-slow",
+      conversationId: "2b2f7a52-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+      cursor: null,
+    });
+
+    expect(await bridgeReply("too-slow")).toMatchObject({
+      type: "AIExporter_API_ERROR",
+      error: expect.stringContaining("ChatGPT took more than a minute"),
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("doesn't retry other failures", async () => {
     fetchMock.mockResolvedValue(
       new Response("rate limited", { status: 429, statusText: "Too Many Requests" }),

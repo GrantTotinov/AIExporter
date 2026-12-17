@@ -1813,7 +1813,11 @@ function sendBridgeApiRequest(
      * Safety timeout.
      *
      * If the bridge does not respond, don't leave
-     * the Promise hanging forever.
+     * the Promise hanging forever. The bridge gives ChatGPT
+     * up to a minute for a page and another for a smaller
+     * one (see page-bridge.ts), and answers with an error of
+     * its own when that runs out, so this fires only when
+     * the bridge itself is gone.
      */
     timeoutId = window.setTimeout(() => {
       if (finished) {
@@ -1825,7 +1829,7 @@ function sendBridgeApiRequest(
           "AI Exporter page bridge timed out while requesting the conversation API.",
         ),
       );
-    }, 30000);
+    }, 150_000);
   });
 }
 
