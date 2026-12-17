@@ -13,6 +13,47 @@ import type { Locale } from "./i18n.ts";
 export type ReleaseNote = [heading: string, text: string];
 
 export const RELEASE_NOTES: Record<string, Record<Locale, ReleaseNote[]>> = {
+  "3.3.1": {
+    en: [
+      ["Long ChatGPT chats", "Long ChatGPT chats no longer stop with \"page bridge timed out\" when ChatGPT is slow. AI Exporter now waits longer and loads a very long chat in smaller parts."],
+    ],
+    de: [
+      ["Lange ChatGPT-Chats", "Lange ChatGPT-Chats brechen nicht mehr mit „page bridge timed out“ ab, wenn ChatGPT langsam ist. AI Exporter wartet jetzt länger und lädt einen sehr langen Chat in kleineren Teilen."],
+    ],
+    es: [
+      ["Chats largos de ChatGPT", "Los chats largos de ChatGPT ya no se detienen con «page bridge timed out» cuando ChatGPT va lento. AI Exporter ahora espera más y carga un chat muy largo en partes más pequeñas."],
+    ],
+    fr: [
+      ["Longues conversations ChatGPT", "Les longues conversations ChatGPT ne s'arrêtent plus sur « page bridge timed out » quand ChatGPT est lent. AI Exporter attend désormais plus longtemps et charge une très longue conversation en plus petites parties."],
+    ],
+    hi: [
+      ["लंबी ChatGPT चैट", "ChatGPT धीमा होने पर लंबी ChatGPT चैट अब \"page bridge timed out\" के साथ नहीं रुकतीं। AI Exporter अब ज़्यादा देर इंतज़ार करता है और बहुत लंबी चैट को छोटे हिस्सों में लोड करता है।"],
+    ],
+    id: [
+      ["Obrolan ChatGPT yang panjang", "Obrolan ChatGPT yang panjang tidak lagi berhenti dengan \"page bridge timed out\" saat ChatGPT lambat. AI Exporter sekarang menunggu lebih lama dan memuat obrolan yang sangat panjang dalam bagian-bagian yang lebih kecil."],
+    ],
+    it: [
+      ["Chat lunghe di ChatGPT", "Le chat lunghe di ChatGPT non si fermano più con «page bridge timed out» quando ChatGPT è lento. AI Exporter ora aspetta di più e carica una chat molto lunga in parti più piccole."],
+    ],
+    ja: [
+      ["長い ChatGPT チャット", "ChatGPT の応答が遅いときでも、長い ChatGPT チャットが「page bridge timed out」で止まらなくなりました。AI Exporter は以前より長く待ち、とても長いチャットは小さく分けて読み込みます。"],
+    ],
+    ko: [
+      ["긴 ChatGPT 채팅", "ChatGPT가 느릴 때 긴 ChatGPT 채팅이 더 이상 \"page bridge timed out\"으로 멈추지 않습니다. 이제 AI Exporter가 더 오래 기다리고, 아주 긴 채팅은 작은 부분으로 나눠 불러옵니다."],
+    ],
+    pt: [
+      ["Chats longos do ChatGPT", "Chats longos do ChatGPT não param mais com \"page bridge timed out\" quando o ChatGPT está lento. O AI Exporter agora espera mais e carrega um chat muito longo em partes menores."],
+    ],
+    ru: [
+      ["Длинные чаты ChatGPT", "Длинные чаты ChatGPT больше не обрываются с ошибкой «page bridge timed out», когда ChatGPT работает медленно. AI Exporter теперь ждёт дольше и загружает очень длинный чат небольшими частями."],
+    ],
+    tr: [
+      ["Uzun ChatGPT sohbetleri", "Uzun ChatGPT sohbetleri, ChatGPT yavaş olduğunda artık \"page bridge timed out\" hatasıyla durmuyor. AI Exporter artık daha uzun bekliyor ve çok uzun bir sohbeti daha küçük parçalar hâlinde yüklüyor."],
+    ],
+    zh: [
+      ["较长的 ChatGPT 聊天", "ChatGPT 响应较慢时，较长的 ChatGPT 聊天不再因“page bridge timed out”而中断。AI Exporter 现在会等待更久，并把很长的聊天分成更小的部分加载。"],
+    ],
+  },
   "3.3.0": {
     en: [
       ["Google Drive", "Save a chat into your Google Drive as a Google Doc you can edit, or as a file. Saving the same chat again updates its Doc, and shared drives work too. Connect your Google account in Settings > Google Drive."],
