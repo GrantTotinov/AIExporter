@@ -31,6 +31,7 @@ import {
   renderFileName,
   type FileNamePreset,
 } from "./file-names.ts";
+import { RELEASE_DATES, RELEASE_NOTES } from "./release-notes.ts";
 
 const devError = (...args: unknown[]): void => {
   if (import.meta.env.DEV) {
@@ -259,6 +260,9 @@ const resetCancelButton = document.getElementById(
 ) as HTMLButtonElement;
 
 const versionLabel = document.getElementById("app-version") as HTMLSpanElement;
+const patchNotesList = document.getElementById(
+  "patch-notes-list",
+) as HTMLDivElement;
 
 const githubStatusLabel = document.getElementById(
   "github-status",
@@ -677,7 +681,73 @@ function renderTranslations(): void {
   renderBackup();
   void renderDrive();
   void renderShortcuts();
+  renderPatchNotes();
   applySearch();
+}
+
+/*
+ * Settings > Patch notes: every version's notes, newest first, in
+ * the page's language. Each version is a .setting row, so the
+ * search finds a change by its words; applySearch() hides a card
+ * with no rows at all.
+ */
+function renderPatchNotes(): void {
+  const locale = getLocale();
+  const dates = new Intl.DateTimeFormat(locale, { dateStyle: "long" });
+
+  patchNotesList.replaceChildren(
+    ...Object.entries(RELEASE_NOTES).map(([version, byLocale]) => {
+      const row = document.createElement("div");
+      const text = document.createElement("div");
+      const title = document.createElement("h3");
+      const list = document.createElement("ul");
+      const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(RELEASE_DATES[version] ?? "");
+
+      row.className = "setting setting--stacked";
+      text.className = "setting-text";
+      title.className = "patch-version-title";
+      title.textContent = t("options.patchNotes.version", { version });
+
+      if (day) {
+        const date = document.createElement("time");
+
+        date.className = "patch-date";
+        date.dateTime = day[0];
+        // Local midnight: as UTC it would be the day before west of Greenwich
+        date.textContent = dates.format(
+          new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])),
+        );
+        title.append(" ", date);
+      }
+
+      list.className = "patch-list";
+      list.replaceChildren(
+        ...(byLocale[locale] ?? byLocale.en).map(([heading, body, kind]) => {
+          const item = document.createElement("li");
+          const badge = document.createElement("span");
+          const strong = document.createElement("strong");
+          const span = document.createElement("span");
+
+          badge.className =
+            kind === "fix" ? "patch-kind patch-kind--fix" : "patch-kind";
+          badge.textContent = t(
+            kind === "fix" ? "options.patchNotes.fixed" : "options.patchNotes.new",
+          );
+          strong.textContent = heading;
+          span.className = "patch-text";
+          span.textContent = body;
+          // Spaces, so the search reads the words apart
+          item.append(badge, " ", strong, " ", span);
+
+          return item;
+        }),
+      );
+      text.append(title, list);
+      row.append(text);
+
+      return row;
+    }),
+  );
 }
 
 /*
