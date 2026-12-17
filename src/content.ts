@@ -1689,15 +1689,40 @@ interface BridgeResponse {
   error?: string;
 }
 
-function fetchConversationPage(
+/*
+ * A page asked for again while ChatGPT (429) or the bridge's own
+ * limit holds requests back: a very long chat read 10 turns at a
+ * time (see page-bridge.ts) takes many more requests. The test
+ * and waits are bulk-export.ts' isRateLimited and
+ * RATE_LIMIT_DELAYS_MS; importing them would make content.js
+ * share a chunk, which a content script can't load.
+ */
+const PAGE_RATE_LIMIT_WAITS_MS = [15_000, 30_000, 60_000];
+
+async function fetchConversationPage(
   conversationId: string,
   cursor: string | null,
 ): Promise<ConversationPage> {
-  return sendBridgeApiRequest({
-    type: "AIExporter_API_REQUEST",
-    conversationId,
-    cursor,
-  }).then((data) => normalizeConversationPage(data as ConversationPage));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const data = await sendBridgeApiRequest({
+        type: "AIExporter_API_REQUEST",
+        conversationId,
+        cursor,
+      });
+
+      return normalizeConversationPage(data as ConversationPage);
+    } catch (error) {
+      const wait = PAGE_RATE_LIMIT_WAITS_MS[attempt];
+      const message = error instanceof Error ? error.message : String(error);
+
+      if (wait === undefined || !/\b429\b|\btoo many\b/i.test(message)) {
+        throw error;
+      }
+
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+    }
+  }
 }
 
 /*

@@ -813,10 +813,9 @@
               return await response.json();
             } catch (error) {
               // Only the timeout aborts it; older browsers call it AbortError.
-              if (
-                !(error instanceof DOMException) ||
-                (error.name !== "TimeoutError" && error.name !== "AbortError")
-              ) {
+              const name = (error as { name?: unknown } | null)?.name;
+
+              if (name !== "TimeoutError" && name !== "AbortError") {
                 throw error;
               }
 
