@@ -1536,9 +1536,11 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
     });
 
     it("opens no What's new once it's turned off, or for a version without notes", async () => {
-      emitInstalled({ reason: "update", previousVersion: "2.2.0" });
+      // 2.4.0 never came out, so it has no notes
+      runningVersion = "2.4.0";
+      emitInstalled({ reason: "update", previousVersion: "2.3.0" });
       await vi.waitFor(() =>
-        expect(localStorageItems.updateNotice).toBe("2.3.0"),
+        expect(localStorageItems.updateNotice).toBe("2.4.0"),
       );
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(windowsCreate).not.toHaveBeenCalled();

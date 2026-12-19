@@ -45,6 +45,9 @@ function withIsoTimes(): unknown {
 
 let answerWith: () => unknown = () => structuredClone(fixture.page);
 
+/* Errors the fake bridge answers conversation requests with, before the page */
+const apiErrors: string[] = [];
+
 /* Uploaded files (not pictures) whose download the fake bridge fails */
 const failingFiles = new Set<string>();
 const PDF_BYTES = new TextEncoder().encode("%PDF-1.4 trip plan");
@@ -63,7 +66,9 @@ function fakeBridge(): { downloads: string[]; ready: () => void } {
   };
 
   vi.spyOn(window, "postMessage").mockImplementation((message: any) => {
-    if (message?.type === "AIExporter_API_REQUEST") {
+    if (message?.type === "AIExporter_API_REQUEST" && apiErrors.length > 0) {
+      answer({ type: "AIExporter_API_ERROR", requestId: message.requestId, error: apiErrors.shift() });
+    } else if (message?.type === "AIExporter_API_REQUEST") {
       answer({
         type: "AIExporter_API_RESPONSE",
         requestId: message.requestId,
@@ -164,6 +169,8 @@ describe("ChatGPT conversation with UI components", () => {
   afterEach(() => {
     answerWith = () => structuredClone(fixture.page);
     failingFiles.clear();
+    apiErrors.length = 0;
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -184,6 +191,50 @@ describe("ChatGPT conversation with UI components", () => {
 
     return page;
   }
+
+  describe("a request ChatGPT or the bridge holds back", () => {
+    it("is asked again after a wait, so a long chat read 10 turns at a time still saves", async () => {
+      apiErrors.push("Too many conversation API requests.", "ChatGPT API request failed: 429 Too Many Requests");
+      const bridge = fakeBridge();
+      const script = await loadContentScript();
+
+      bridge.ready();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      vi.useFakeTimers();
+
+      const pending = script.send({ type: "LOAD_CONVERSATION", downloadImagesLocally: false });
+
+      let settled = false;
+
+      void pending.finally(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(apiErrors).toHaveLength(1);
+
+      for (let second = 0; second < 120 && !settled; second++) {
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+
+      const response = await pending;
+
+      expect(apiErrors).toHaveLength(0);
+      expect(response.success).toBe(true);
+      expect(response.data.messages.length).toBeGreaterThan(0);
+    });
+
+    it("isn't, when it failed some other way", async () => {
+      apiErrors.push("ChatGPT API request failed: 500 Internal Server Error");
+
+      const bridge = fakeBridge();
+      const script = await loadContentScript();
+
+      bridge.ready();
+
+      expect(await script.send({ type: "LOAD_CONVERSATION", downloadImagesLocally: false })).toEqual({
+        success: false,
+        error: "ChatGPT API request failed: 500 Internal Server Error",
+      });
+    });
+  });
 
   describe("uploaded files", () => {
     it("saves each file under attachments/ and links it from the message", { timeout: 20_000 }, async () => {

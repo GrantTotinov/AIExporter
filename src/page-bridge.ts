@@ -135,6 +135,16 @@
   const PAGE_TURNS = 100;
   const WEB_APP_PAGE_TURNS = 10;
 
+  /*
+   * How long ChatGPT gets to send one page. A 100-turn page of a
+   * very long chat can take it more than half a minute when it's
+   * busy, and the export failed with "page bridge timed out" one
+   * day and worked the next. A page that slow is asked for again
+   * at the web app's size, and so is the rest of that chat.
+   */
+  const PAGE_TIMEOUT_MS = 60_000;
+  const smallPageChats = new Set<string>();
+
   function buildConversationUrl(
     conversationId: string,
     cursor: string | null,
@@ -759,38 +769,74 @@
          * above.
          */
         if (request.type === "AIExporter_API_REQUEST") {
-          const fetchPage = (numTurns: number): Promise<Response> =>
-            originalFetch(
-              buildConversationUrl(
-                request.conversationId,
-                request.cursor,
-                numTurns,
-              ),
-              {
-                method: "GET",
-                credentials: "include",
-                headers,
-              },
-            );
+          /*
+           * The page, or null when ChatGPT refused a page this large
+           * or took too long over it.
+           */
+          const fetchPage = async (numTurns: number): Promise<unknown> => {
+            const canShrink = numTurns > WEB_APP_PAGE_TURNS;
 
-          let response = await fetchPage(PAGE_TURNS);
+            try {
+              // The signal also covers reading the body.
+              const response = await originalFetch(
+                buildConversationUrl(
+                  request.conversationId,
+                  request.cursor,
+                  numTurns,
+                ),
+                {
+                  method: "GET",
+                  credentials: "include",
+                  headers,
+                  signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
+                },
+              );
 
-          if (response.status === 400 || response.status === 422) {
-            response = await fetchPage(WEB_APP_PAGE_TURNS);
+              devLog(
+                "AI Exporter bridge: conversation API response",
+                response.status,
+              );
+
+              if (
+                canShrink &&
+                (response.status === 400 || response.status === 422)
+              ) {
+                return null;
+              }
+
+              if (!response.ok) {
+                throw new Error(
+                  `ChatGPT API request failed: ${response.status} ${response.statusText}`,
+                );
+              }
+
+              return await response.json();
+            } catch (error) {
+              // Only the timeout aborts it; older browsers call it AbortError.
+              const name = (error as { name?: unknown } | null)?.name;
+
+              if (name !== "TimeoutError" && name !== "AbortError") {
+                throw error;
+              }
+
+              if (canShrink) {
+                return null;
+              }
+
+              throw new Error(
+                "ChatGPT took more than a minute to send part of this chat. It may be busy: try again in a few minutes.",
+              );
+            }
+          };
+
+          let data = smallPageChats.has(request.conversationId)
+            ? null
+            : await fetchPage(PAGE_TURNS);
+
+          if (data === null) {
+            smallPageChats.add(request.conversationId);
+            data = await fetchPage(WEB_APP_PAGE_TURNS);
           }
-
-          devLog(
-            "AI Exporter bridge: conversation API response",
-            response.status,
-          );
-
-          if (!response.ok) {
-            throw new Error(
-              `ChatGPT API request failed: ${response.status} ${response.statusText}`,
-            );
-          }
-
-          const data = await response.json();
 
           window.postMessage(
             {

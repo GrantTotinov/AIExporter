@@ -1351,6 +1351,58 @@
         font-size: 13px;
       }
 
+      /* Patch notes: one .setting row per version */
+      .patch-version-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .patch-date {
+        margin-inline-start: 4px;
+        color: var(--text-muted);
+        font-size: 13px;
+        font-weight: 400;
+      }
+
+      .patch-list {
+        display: grid;
+        gap: 8px;
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+
+      .patch-list strong {
+        margin-inline-end: 2px;
+        font-weight: 600;
+      }
+
+      .patch-text {
+        color: var(--text-muted);
+      }
+
+      /* No text-transform: uppercase would misspell Turkish i */
+      .patch-kind {
+        display: inline-block;
+        margin-inline-end: 4px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent-text);
+        font-size: 12px;
+        font-weight: 600;
+        vertical-align: 1px;
+      }
+
+      .patch-kind--fix {
+        background: var(--tile);
+        color: var(--text-muted);
+      }
+
       .about a {
         color: inherit;
       }
@@ -2005,6 +2057,10 @@
           <a class="nav-link" href="#drime">
             <svg class="icon" aria-hidden="true"><use href="#i-upload" /></svg>
             <span data-i18n="options.drime.title">Drime Cloud</span>
+          </a>
+          <a class="nav-link" href="#patch-notes">
+            <svg class="icon" aria-hidden="true"><use href="#i-list" /></svg>
+            <span data-i18n="options.patchNotes.title">Patch notes</span>
           </a>
         </nav>
       </div>
@@ -4376,6 +4432,35 @@
               <p class="notion-key-error" id="drime-key-error" role="alert" hidden></p>
             </div>
           </div>
+        </section>
+
+        <!-- ============ PATCH NOTES ============ -->
+        <!-- Each version is a .setting row (renderPatchNotes() in
+             options.ts), so the search finds them: a card with no
+             rows is hidden while searching. -->
+        <section
+          class="card"
+          id="patch-notes"
+          aria-labelledby="patch-notes-title"
+        >
+          <header class="card-header">
+            <span class="card-icon" aria-hidden="true">
+              <svg class="icon"><use href="#i-list" /></svg>
+            </span>
+            <div>
+              <h2
+                class="card-title"
+                id="patch-notes-title"
+                data-i18n="options.patchNotes.title"
+              >
+                Patch notes
+              </h2>
+              <p class="card-subtitle" data-i18n="options.patchNotes.subtitle">
+                What's new and what's fixed in every version, newest first.
+              </p>
+            </div>
+          </header>
+          <div id="patch-notes-list"></div>
         </section>
 
         <footer class="page-footer">

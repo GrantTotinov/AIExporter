@@ -4,6 +4,7 @@ import OPTIONS_HTML from "../public/options.html?raw";
 import en from "../src/locales/en.json";
 import { fakeDrive, googleSignIn } from "./fake-drive";
 import de from "../src/locales/de.json";
+import { RELEASE_NOTES } from "../src/release-notes";
 import {
   DEFAULT_PDF_SETTINGS,
   DEFAULT_SETTINGS,
@@ -506,7 +507,10 @@ describe("options page", () => {
     it("gives every setting a help text and a tip", async () => {
       await loadOptionsPage();
 
-      const settings = document.querySelectorAll<HTMLElement>(".setting");
+      // Patch notes' rows are versions, not settings
+      const settings = Array.from(
+        document.querySelectorAll<HTMLElement>(".setting"),
+      ).filter((row) => !row.closest("#patch-notes"));
 
       expect(settings.length).toBeGreaterThan(0);
 
@@ -515,6 +519,66 @@ describe("options page", () => {
         expect(en).toHaveProperty([row.dataset.tip!]);
         expect(row.querySelector(".help-button")).not.toBeNull();
       }
+    });
+  });
+
+  describe("patch notes", () => {
+    const rows = (): HTMLElement[] =>
+      Array.from(byId("patch-notes-list").querySelectorAll<HTMLElement>(".setting"));
+    const title = (row: HTMLElement): string => row.querySelector("h3")?.textContent ?? "";
+    const row = (version: string): HTMLElement =>
+      rows().find((r) => title(r).split(" ")[1] === version)!;
+
+    it("lists every version, newest first, with its day and what was new or fixed", async () => {
+      await loadOptionsPage();
+
+      expect(rows().map((r) => title(r).split(" ")[1])).toEqual(Object.keys(RELEASE_NOTES));
+      expect(title(row("3.3.1"))).toBe("Version 3.3.1 December 17, 2026");
+      expect(title(row("0.1.0"))).toBe("Version 0.1.0 August 29, 2026");
+      expect(row("0.1.0").querySelector("time")?.dateTime).toBe("2026-08-29");
+
+      const fix = row("3.3.1").querySelector("li")!;
+
+      expect(fix.querySelector(".patch-kind")?.textContent).toBe("Fixed");
+      expect(fix.querySelector(".patch-kind")?.classList.contains("patch-kind--fix")).toBe(true);
+      expect(fix.querySelector("strong")?.textContent).toBe(RELEASE_NOTES["3.3.1"].en[0][0]);
+      expect(fix.querySelector(".patch-text")?.textContent).toBe(RELEASE_NOTES["3.3.1"].en[0][1]);
+      expect(row("3.4.0").querySelector(".patch-kind")?.textContent).toBe("New");
+      expect(row("3.2.0").querySelectorAll("li")).toHaveLength(RELEASE_NOTES["3.2.0"].en.length);
+      expect(byId("patch-notes").classList.contains("is-filtered")).toBe(false);
+      expect(document.querySelector('.nav-link[href="#patch-notes"]')?.textContent?.trim()).toBe("Patch notes");
+    });
+
+    it("is in the page's language, and changes with it", async () => {
+      await loadOptionsPage();
+
+      const language = byId<HTMLSelectElement>("language");
+
+      language.value = "de";
+      language.dispatchEvent(new Event("change", { bubbles: true }));
+      await vi.waitFor(() => {
+        expect(document.documentElement.lang).toBe("de");
+      });
+
+      expect(title(row("3.3.1"))).toBe("Version 3.3.1 17. Dezember 2026");
+      expect(row("3.3.1").querySelector(".patch-kind")?.textContent).toBe(de["options.patchNotes.fixed"]);
+      expect(row("3.3.1").querySelector("strong")?.textContent).toBe(RELEASE_NOTES["3.3.1"].de[0][0]);
+      expect(byId("patch-notes-title").textContent?.trim()).toBe(de["options.patchNotes.title"]);
+    });
+
+    it("is searched like the settings", async () => {
+      await loadOptionsPage();
+
+      typeInto(byId("search"), "drime");
+
+      expect(
+        rows().filter((r) => !r.classList.contains("is-filtered")).map((r) => title(r).split(" ")[1]),
+      ).toEqual(["3.2.0"]);
+      expect(byId("patch-notes").classList.contains("is-filtered")).toBe(false);
+
+      typeInto(byId("search"), "");
+
+      expect(rows().some((r) => r.classList.contains("is-filtered"))).toBe(false);
     });
   });
 
