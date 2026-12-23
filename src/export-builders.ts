@@ -188,7 +188,7 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = [
 
 /* Before a new chat gets its title, the tab shows only the site */
 export const SITE_ONLY_TITLE =
-  /^(?:ChatGPT|Claude|(?:Google\s+)?Gemini|DeepSeek(?:\s*[-|·–—]\s*Into the Unknown)?|Grok|Perplexity(?:\s+AI)?)$/i;
+  /^(?:ChatGPT|Claude|(?:Google\s+)?Gemini(?:\s+Enterprise)?|DeepSeek(?:\s*[-|·–—]\s*Into the Unknown)?|Grok|Perplexity(?:\s+AI)?)$/i;
 
 /*
  * ---------------------------------------------------------

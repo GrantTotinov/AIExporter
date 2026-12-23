@@ -40,6 +40,8 @@ const TOOLS: Record<ChatSite, { tool: string; maker: string }> = {
   qianwen: { tool: "Qwen", maker: "Alibaba Cloud" },
   yuanbao: { tool: "Yuanbao", maker: "Tencent" },
   zai: { tool: "Z.ai", maker: "Zhipu AI" },
+  aimode: { tool: "Google AI Mode", maker: "Google" },
+  geminienterprise: { tool: "Gemini Enterprise", maker: "Google" },
 };
 
 const MONTHS = [

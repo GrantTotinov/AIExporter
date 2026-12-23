@@ -1,9 +1,9 @@
 AIExporter
 Privacy Policy for AIExporter
 
-Effective date: December 15, 2026
+Effective date: December 23, 2026
 
-AIExporter (formerly AI Exporter / GPTChatDownloader) is a browser extension that allows users to export their conversations on ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Microsoft Copilot, Mistral Le Chat, Meta AI, Kimi, Doubao, Qwen, Qianwen, Tencent Yuanbao and Z.ai as PDF, Word, HTML, an image (PNG), Markdown, plain text, JSON, CSV or Excel, copy conversations to the clipboard, open the data export that ChatGPT or Claude provides, gather chats from several AI sites into one file (a collection), optionally save exports directly to a GitHub repository, a Notion workspace or the user's own Google Drive, or upload them to the user's Drime Cloud account, and, when the user turns it on, back up new and changed conversations automatically into the Downloads folder, a private GitHub repository or the user's Google Drive.
+AIExporter (formerly AI Exporter / GPTChatDownloader) is a browser extension that allows users to export their conversations on ChatGPT, Claude, Gemini, DeepSeek, Grok, Perplexity, Microsoft Copilot, Mistral Le Chat, Meta AI, Kimi, Doubao, Qwen, Qianwen, Tencent Yuanbao, Z.ai, Google AI Mode and Gemini Enterprise as PDF, Word, HTML, an image (PNG), Markdown, plain text, JSON, CSV or Excel, copy conversations to the clipboard, open the data export that ChatGPT or Claude provides, gather chats from several AI sites into one file (a collection), optionally save exports directly to a GitHub repository, a Notion workspace or the user's own Google Drive, or upload them to the user's Drime Cloud account, and, when the user turns it on, back up new and changed conversations automatically into the Downloads folder, a private GitHub repository or the user's Google Drive.
 
 This Privacy Policy explains what information AIExporter processes, how it is used, and where it is stored.
 
@@ -12,7 +12,7 @@ This Privacy Policy explains what information AIExporter processes, how it is us
 AIExporter processes the following information when you use its features:
 Conversation content from the supported AI chat sites
 
-When you choose to export or copy a conversation, the extension accesses the conversation currently open on chatgpt.com, claude.ai, gemini.google.com, chat.deepseek.com, grok.com, perplexity.ai, copilot.microsoft.com, chat.mistral.ai, www.meta.ai, www.kimi.com, www.kimi.ai, www.doubao.com, chat.qwen.ai, www.qianwen.com, yuanbao.tencent.com or chat.z.ai. When you use Save many chats, it also reads the list of your conversations on that site (their titles and dates) so that you can choose which ones to save, and then each conversation you choose.
+When you choose to export or copy a conversation, the extension accesses the conversation currently open on chatgpt.com, claude.ai, gemini.google.com, chat.deepseek.com, grok.com, perplexity.ai, copilot.microsoft.com, chat.mistral.ai, www.meta.ai, www.kimi.com, www.kimi.ai, www.doubao.com, chat.qwen.ai, www.qianwen.com, yuanbao.tencent.com or chat.z.ai, or the AI Mode thread or Gemini Enterprise chat open in the tab you opened AI Exporter on. When you use Save many chats, it also reads the list of your conversations on that site (their titles and dates) so that you can choose which ones to save, and then each conversation you choose.
 
 AIExporter's content script runs on the pages of these fifteen sites, and on no other website, so that it is ready when you ask for an export. It reads a conversation only when you export, copy or save it, or press AIExporter's "Copy the open chat" keyboard shortcut.
 
@@ -34,6 +34,8 @@ On chat.deepseek.com, DeepSeek's API needs the sign-in token that DeepSeek's web
 Some of the other sites work the same way. On copilot.microsoft.com, www.kimi.com, www.kimi.ai and chat.z.ai, AIExporter reads the sign-in token the website keeps in the page's storage; on www.doubao.com and www.qianwen.com, it reads the device identifiers and the request-protection token the website keeps in the page's storage or cookies. Each of these is sent only to that same site's own API (for Qianwen, chat2-api.qianwen.com), as the website itself does, and is never stored by AIExporter.
 
 On chat.mistral.ai and www.meta.ai, AIExporter does not call any API: it reads the conversation from the page that is open in your tab.
+
+Google Search (www.google.com and Google's country domains, for AI Mode) and enterprise.gemini.google.com (Gemini Enterprise) are read the same way, from the open page, and only after you open AIExporter on that tab or press its copy shortcut there: the browser then lets AIExporter into that one tab ("activeTab"), and AIExporter puts its script into it ("scripting"). It has no access to your other Google searches or tabs, and none to these sites in the background.
 
 ChatGPT or Claude data export
 
@@ -196,7 +198,7 @@ The extension communicates with the following external services when their funct
     Drime Cloud (app.drime.cloud, and its storage on *.r2.cloudflarestorage.com) — when the user connects Drime Cloud, and, while it is connected, to upload each file the user saves (see Drime Cloud upload).
     Google (accounts.google.com, www.googleapis.com and oauth2.googleapis.com) — when the user connects Google Drive (to sign in), saves an export to Google Drive, turns on automatic backup into Google Drive or turns on the copy of every download (to save the files), and disconnects Google Drive (to revoke the access token).
     Microsoft Copilot (copilot.microsoft.com), Kimi (www.kimi.com and www.kimi.ai), Doubao (www.doubao.com), Qwen (chat.qwen.ai), Qianwen (www.qianwen.com and chat2-api.qianwen.com), Tencent Yuanbao (yuanbao.tencent.com) and Z.ai (chat.z.ai) — to access the currently open conversation, or the list of your conversations for Save many chats, using the user's existing session on that site.
-    Mistral Le Chat (chat.mistral.ai) and Meta AI (www.meta.ai) — no requests are made; the conversation is read from the open page.
+    Mistral Le Chat (chat.mistral.ai), Meta AI (www.meta.ai), Google AI Mode (www.google.com) and Gemini Enterprise (enterprise.gemini.google.com) — no requests are made; the conversation is read from the open page.
     Chrome Web Store or Firefox Add-ons (addons.mozilla.org) — to check whether a newer version of AIExporter is available. In Chrome, this check goes through the browser's own extension update service. In Firefox, the extension asks the public addons.mozilla.org API for AIExporter's current version, sending only AIExporter's public add-on ID and no cookies. No conversation content or personal data is included in either check.
 
 GitHub, Notion, Google and Drime Cloud receive information according to the functionality and permissions authorized by the user.

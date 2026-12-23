@@ -17,6 +17,73 @@ export type ReleaseNote = [heading: string, text: string, kind?: "fix"];
  */
 
 export const RELEASE_NOTES: Record<string, Record<Locale, ReleaseNote[]>> = {
+  "3.5.0": {
+    en: [
+      ["Google AI Mode", "Threads from AI Mode in Google Search are saved with their answers, tables, code and sources. AI Exporter reads only the tab you open it on, and asks for no new permission."],
+      ["Gemini Enterprise", "Chats in Gemini Enterprise (enterprise.gemini.google.com, for Google Workspace) can be saved, one at a time, from the open chat."],
+      ["Gemini Deep Research", "A research plan is saved with its steps instead of being left out, and a report lists every page it cites.", "fix"],
+    ],
+    de: [
+      ["Google KI-Modus", "Unterhaltungen aus dem KI-Modus der Google Suche werden mit Antworten, Tabellen, Code und Quellen gespeichert. AI Exporter liest nur den Tab, in dem du ihn öffnest, und fragt nach keiner neuen Berechtigung."],
+      ["Gemini Enterprise", "Chats in Gemini Enterprise (enterprise.gemini.google.com, für Google Workspace) lassen sich einzeln aus dem geöffneten Chat speichern."],
+      ["Gemini Deep Research", "Ein Rechercheplan wird mit seinen Schritten gespeichert, statt zu fehlen, und ein Bericht listet jede Seite auf, die er zitiert.", "fix"],
+    ],
+    es: [
+      ["Modo IA de Google", "Las conversaciones del Modo IA de la Búsqueda de Google se guardan con sus respuestas, tablas, código y fuentes. AI Exporter solo lee la pestaña en la que lo abres y no pide ningún permiso nuevo."],
+      ["Gemini Enterprise", "Los chats de Gemini Enterprise (enterprise.gemini.google.com, para Google Workspace) se pueden guardar, de uno en uno, desde el chat abierto."],
+      ["Gemini Deep Research", "Un plan de investigación se guarda con sus pasos en lugar de omitirse, y un informe enumera todas las páginas que cita.", "fix"],
+    ],
+    fr: [
+      ["Mode IA de Google", "Les fils du Mode IA de la recherche Google sont enregistrés avec leurs réponses, tableaux, code et sources. AI Exporter ne lit que l'onglet sur lequel vous l'ouvrez et ne demande aucune nouvelle autorisation."],
+      ["Gemini Enterprise", "Les discussions de Gemini Enterprise (enterprise.gemini.google.com, pour Google Workspace) peuvent être enregistrées, une à la fois, depuis la discussion ouverte."],
+      ["Gemini Deep Research", "Un plan de recherche est enregistré avec ses étapes au lieu d'être omis, et un rapport liste toutes les pages qu'il cite.", "fix"],
+    ],
+    hi: [
+      ["Google AI मोड", "Google सर्च के AI मोड की बातचीत अब जवाबों, टेबल, कोड और स्रोतों के साथ सेव होती है। AI Exporter सिर्फ़ उसी टैब को पढ़ता है जिस पर आप उसे खोलते हैं, और कोई नई अनुमति नहीं माँगता।"],
+      ["Gemini Enterprise", "Gemini Enterprise (enterprise.gemini.google.com, Google Workspace के लिए) की चैट अब खुली चैट से, एक-एक करके, सेव की जा सकती हैं।"],
+      ["Gemini Deep Research", "रिसर्च प्लान अब छूटता नहीं, अपने चरणों के साथ सेव होता है, और रिपोर्ट में वे सभी पेज होते हैं जिनका वह हवाला देती है।", "fix"],
+    ],
+    id: [
+      ["Mode AI Google", "Utas dari Mode AI di Google Penelusuran disimpan bersama jawaban, tabel, kode, dan sumbernya. AI Exporter hanya membaca tab tempat Anda membukanya, dan tidak meminta izin baru."],
+      ["Gemini Enterprise", "Chat di Gemini Enterprise (enterprise.gemini.google.com, untuk Google Workspace) bisa disimpan satu per satu dari chat yang terbuka."],
+      ["Gemini Deep Research", "Rencana riset disimpan beserta langkah-langkahnya, tidak lagi terlewat, dan laporan mencantumkan setiap halaman yang dikutipnya.", "fix"],
+    ],
+    it: [
+      ["Modalità AI di Google", "Le conversazioni della Modalità AI della Ricerca Google vengono salvate con risposte, tabelle, codice e fonti. AI Exporter legge solo la scheda in cui lo apri e non chiede nessun nuovo permesso."],
+      ["Gemini Enterprise", "Le chat di Gemini Enterprise (enterprise.gemini.google.com, per Google Workspace) si possono salvare, una alla volta, dalla chat aperta."],
+      ["Gemini Deep Research", "Un piano di ricerca viene salvato con i suoi passaggi invece di mancare, e un report elenca tutte le pagine che cita.", "fix"],
+    ],
+    ja: [
+      ["Google の AI モード", "Google 検索の AI モードのスレッドを、回答・表・コード・出典ごと保存できるようになりました。AI Exporter は開いたタブだけを読み取り、新しい権限は求めません。"],
+      ["Gemini Enterprise", "Gemini Enterprise（enterprise.gemini.google.com、Google Workspace 向け）のチャットを、開いているチャットから 1 件ずつ保存できます。"],
+      ["Gemini Deep Research", "リサーチ計画が省かれず、手順ごと保存されるようになりました。レポートには引用したすべてのページが一覧表示されます。", "fix"],
+    ],
+    ko: [
+      ["Google AI 모드", "Google 검색 AI 모드의 대화를 답변, 표, 코드, 출처와 함께 저장할 수 있습니다. AI Exporter는 사용자가 연 탭만 읽고 새 권한을 요청하지 않습니다."],
+      ["Gemini Enterprise", "Gemini Enterprise(enterprise.gemini.google.com, Google Workspace용)의 채팅을 열린 채팅에서 하나씩 저장할 수 있습니다."],
+      ["Gemini Deep Research", "리서치 계획이 빠지지 않고 단계와 함께 저장되며, 보고서에 인용한 모든 페이지가 나열됩니다.", "fix"],
+    ],
+    pt: [
+      ["Modo IA do Google", "As conversas do Modo IA da Pesquisa Google são salvas com respostas, tabelas, código e fontes. O AI Exporter lê só a aba em que você o abre e não pede nenhuma permissão nova."],
+      ["Gemini Enterprise", "Os chats do Gemini Enterprise (enterprise.gemini.google.com, para o Google Workspace) podem ser salvos, um de cada vez, a partir do chat aberto."],
+      ["Gemini Deep Research", "Um plano de pesquisa é salvo com suas etapas em vez de ficar de fora, e um relatório lista todas as páginas que cita.", "fix"],
+    ],
+    ru: [
+      ["Режим ИИ в Google", "Беседы из режима ИИ в Google Поиске сохраняются с ответами, таблицами, кодом и источниками. AI Exporter читает только вкладку, на которой вы его открыли, и не просит новых разрешений."],
+      ["Gemini Enterprise", "Чаты Gemini Enterprise (enterprise.gemini.google.com, для Google Workspace) можно сохранять по одному из открытого чата."],
+      ["Gemini Deep Research", "План исследования сохраняется со всеми шагами, а не пропадает, а в отчёте перечислены все страницы, на которые он ссылается.", "fix"],
+    ],
+    tr: [
+      ["Google Yapay Zeka Modu", "Google Arama'daki Yapay Zeka Modu sohbetleri yanıtları, tabloları, kodu ve kaynaklarıyla kaydedilir. AI Exporter yalnızca açtığınız sekmeyi okur ve yeni bir izin istemez."],
+      ["Gemini Enterprise", "Gemini Enterprise (enterprise.gemini.google.com, Google Workspace için) sohbetleri açık sohbetten tek tek kaydedilebilir."],
+      ["Gemini Deep Research", "Araştırma planı atlanmak yerine adımlarıyla kaydedilir ve rapor, alıntıladığı tüm sayfaları listeler.", "fix"],
+    ],
+    zh: [
+      ["Google AI 模式", "Google 搜索 AI 模式中的对话可连同回答、表格、代码和来源一起保存。AI Exporter 只读取你打开它的那个标签页，不需要任何新权限。"],
+      ["Gemini Enterprise", "Gemini Enterprise（enterprise.gemini.google.com，面向 Google Workspace）中的聊天可以从打开的聊天中逐个保存。"],
+      ["Gemini Deep Research", "研究计划会连同步骤一起保存，不再遗漏；报告会列出它引用的所有网页。", "fix"],
+    ],
+  },
   "3.4.0": {
     en: [
       ["Patch notes", "Settings has a new Patch notes section: what's new and what's fixed in every version of AI Exporter, from the first one."],
@@ -1219,6 +1286,7 @@ export const RELEASE_NOTES: Record<string, Record<Locale, ReleaseNote[]>> = {
  * in Settings. Every version in RELEASE_NOTES has one.
  */
 export const RELEASE_DATES: Record<string, string> = {
+  "3.5.0": "2026-12-23",
   "3.4.0": "2026-12-17",
   "3.3.1": "2026-12-17",
   "3.3.0": "2026-12-16",

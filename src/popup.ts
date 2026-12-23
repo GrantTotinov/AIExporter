@@ -55,6 +55,7 @@ import {
   CHAT_SITES,
   CHAT_SITE_NAMES,
   CHAT_SITE_START_URLS,
+  ON_DEMAND_SITES,
   PAGE_READ_SITES,
   getChatSite,
   isChatConversationUrl,
@@ -838,7 +839,11 @@ function renderChatCard(tab: chrome.tabs.Tab | undefined): void {
     chatOpenText.textContent = t("popup.chat.openText", { site: siteName });
   }
 
-  backupChatTab = chatState === "ready" && tab?.url ? tab : null;
+  // The backup reads chats in the background: not one read from the page.
+  backupChatTab =
+    chatState === "ready" && tab?.url && site !== null && !PAGE_READ_SITES.includes(site)
+      ? tab
+      : null;
   void renderBackupChat();
   updateButtons();
 }
@@ -938,7 +943,9 @@ function labelSiteLinks(): void {
  * chat-sites.ts), but Chrome only adds it to pages loaded after
  * AI Exporter was installed or updated. A tab that was already
  * open has nothing that answers the ping, and reloading it brings
- * one in.
+ * one in. The sites the manifests leave out (ON_DEMAND_SITES) get
+ * it put in right away: opening the popup lets AI Exporter into
+ * the tab ("activeTab").
  */
 const RELOAD_SETTLE_MS = 2000;
 const CONTENT_SCRIPT_WAIT_MS = 15_000;
@@ -968,6 +975,11 @@ async function waitForContentScript(tabId: number): Promise<void> {
 
 async function ensureContentScript(tabId: number, site: ChatSite): Promise<void> {
   if (await hasContentScript(tabId)) {
+    return;
+  }
+
+  if (ON_DEMAND_SITES.includes(site)) {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
     return;
   }
 
@@ -1279,7 +1291,8 @@ function togglePanel(button: HTMLButtonElement, panel: HTMLElement): boolean {
   return open;
 }
 
-for (const site of CHAT_SITES) {
+// Not the sites only open on demand: AI Exporter can't reach them from here.
+for (const site of CHAT_SITES.filter((site) => !ON_DEMAND_SITES.includes(site))) {
   const target = document.createElement("button");
 
   target.type = "button";

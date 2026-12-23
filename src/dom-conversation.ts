@@ -5,13 +5,19 @@
  *
  * Reads a conversation from the page itself, for the sites whose
  * web apps have no API AI Exporter can read it from: Mistral's Le
- * Chat (chat.mistral.ai) and Meta AI (www.meta.ai). Both show the
- * whole conversation on the page, each message an element that
- * says whose it is:
+ * Chat (chat.mistral.ai), Meta AI (www.meta.ai) and Google Search's
+ * AI Mode. They show the whole conversation on the page, each
+ * message an element that says whose it is:
  *
  *   Le Chat   [data-message-author-role="user" | "assistant"],
  *             the reply's answer in [data-message-part-type="answer"]
  *   Meta AI   [data-message-id$="_user" | "_assistant"]
+ *   AI Mode   a question is a level-2 heading, the answer after it
+ *             [data-container-id="main-col"], and the pages it drew
+ *             on the cards of the turn's [data-container-id="rhs-col"]
+ *             (see the aimode rules below)
+ *   Gemini    app-chat-turns-user, and app-chat-turns-agent's
+ *   Enterprise  .agent-response (enterprise.gemini.google.com)
  *
  * A question is taken as the person typed it (the page's own line
  * breaks), and a reply turned back into the Markdown the other
@@ -22,9 +28,10 @@
  * Imported only by content.ts, so Rollup inlines it into
  * content.js - see the top of claude-conversation.ts.
  */
+import type { ReplySource } from "./reply-sources.ts";
 import type { SiteMessage, SiteMessagePart } from "./site-json.ts";
 
-export type DomSite = "mistral" | "meta";
+export type DomSite = "mistral" | "meta" | "aimode" | "geminienterprise";
 
 interface DomSiteRules {
   messages: string;
@@ -32,6 +39,51 @@ interface DomSiteRules {
   content(element: Element, role: "user" | "assistant"): Element;
   /* Parts of a reply that aren't its text: status lines, citations' pills... */
   skip: string;
+  /* A code block whose label - its language first - has more words */
+  codeBlocks?: string;
+  /* Links relative to the page are kept, made whole */
+  relativeLinks?: boolean;
+  /* Only questions an answer follows count (others are page headings) */
+  answeredOnly?: boolean;
+  /* A block of links side by side, one per line (AI Mode's follow-ups) */
+  linkLists?: boolean;
+  /*
+   * Blocks and hidden parts as the page lays them out, not by their
+   * tags: AI Mode wraps pieces of a sentence in <div>s it shows inline
+   * (display: contents), and keeps hidden copies of names in it.
+   */
+  layout?: boolean;
+  /* Text that looks like a button: AI Mode's names you can click for more */
+  keep?: string;
+  /* The pages a reply drew on, shown beside it rather than in it */
+  sources?(reply: Element): ReplySource[];
+}
+
+const AI_MODE_ANSWER = '[data-container-id="main-col"]';
+
+/*
+ * AI Mode's source cards: a link named after its page, through
+ * Google's own redirect (/goto?url=...), which sends anyone who
+ * follows it on to the page - the page's own address isn't on the
+ * page. ponytail: the redirect link is kept as it is; read the
+ * address out of the page's data if Google ever puts it there.
+ */
+function aiModeSources(reply: Element): ReplySource[] {
+  const cards = reply
+    .closest('[data-scope-id="turn"]')
+    ?.querySelector('[data-container-id="rhs-col"]');
+  const sources = new Map<string, ReplySource>();
+
+  for (const link of Array.from(cards?.querySelectorAll("a[href]") ?? [])) {
+    const url = linkTarget(link.getAttribute("href"), link.baseURI);
+    const title = (link.getAttribute("aria-label") ?? link.textContent ?? "").replace(/\s+/g, " ").trim();
+
+    if (url && title && !sources.has(url)) {
+      sources.set(url, { title, url });
+    }
+  }
+
+  return [...sources.values()];
 }
 
 const RULES: Record<DomSite, DomSiteRules> = {
@@ -65,6 +117,54 @@ const RULES: Record<DomSite, DomSiteRules> = {
       '[data-streamdown="code-block-header"]',
     ].join(", "),
   },
+  /*
+   * Google marks what its own Copy leaves out with data-ignore-copy:
+   * the screen-reader heading over an answer, the source chips
+   * ("Wikipedia +1"), the cards beside it. The note under an answer
+   * ("AI responses may include mistakes") and its buttons are
+   * [data-xid="Gd7Hsc"], the picture strip [data-viewer-group], the
+   * screen-reader words around a highlight ("[Highlight start]")
+   * .iMqumd, as the exporters of AI Mode found too. A
+   * question's text is in [jsname="y5v2y"], without the "You said:"
+   * a reopened thread puts in front of it for screen readers.
+   */
+  aimode: {
+    messages: `[role="heading"][aria-level="2"], h2, ${AI_MODE_ANSWER}`,
+    role: (element) =>
+      element.matches(AI_MODE_ANSWER)
+        ? "assistant"
+        : element.closest('[data-subtree="aimc"], [data-container-id="rhs-col"]')
+          ? null
+          : "user",
+    content: (element, role) =>
+      (role === "user" ? element.querySelector('[jsname="y5v2y"]') : null) ?? element,
+    skip: [
+      '[data-ignore-copy]:not([data-ignore-copy="false"])',
+      '[data-xid="Gd7Hsc"]',
+      "[data-viewer-group]",
+      ".iMqumd",
+    ].join(", "),
+    codeBlocks: ".aiModeUiCodeBlock__Container",
+    relativeLinks: true,
+    answeredOnly: true,
+    linkLists: true,
+    layout: true,
+    keep: 'span[role="button"]',
+    sources: aiModeSources,
+  },
+  /*
+   * enterprise.gemini.google.com, as the open-source drivers of its
+   * page read it (Dec 2026): a question's turn, and the answer in
+   * the agent's turn - its text in .msg-text, its buttons in a
+   * footer. ponytail: taken from those drivers, not a page seen
+   * here; a page that doesn't match finds no messages and says so.
+   */
+  geminienterprise: {
+    messages: "app-chat-turns-user, app-chat-turns-agent .agent-response",
+    role: (element) => (element.matches("app-chat-turns-user") ? "user" : "assistant"),
+    content: (element) => element.querySelector(".msg-text") ?? element,
+    skip: "app-chat-turns-response-footer",
+  },
 };
 
 /* Never part of a message's text */
@@ -94,6 +194,12 @@ const IMAGE_CLOSE = "";
 
 interface Context {
   skip: string;
+  keep: string;
+  codeBlocks: string;
+  linkLists: boolean;
+  layout: boolean;
+  /* The address relative links are read against; "" drops them */
+  base: string;
   images: { url: string; alt: string }[];
 }
 
@@ -137,19 +243,48 @@ function flush(out: Output): void {
 
 function isSkipped(element: Element, context: Context): boolean {
   return (
-    element.matches(ALWAYS_SKIP) ||
-    (context.skip !== "" && element.matches(context.skip))
+    (element.matches(ALWAYS_SKIP) && !(context.keep !== "" && element.matches(context.keep))) ||
+    (context.skip !== "" && element.matches(context.skip)) ||
+    (context.layout && displayOf(element) === "none")
   );
 }
 
-/* A web address worth linking to; Meta AI's redirects are unwrapped */
-function linkTarget(href: string | null): string | null {
+/* How the page shows an element ("block", "inline", "none"...); "" when it can't tell */
+function displayOf(element: Element): string {
+  try {
+    return element.ownerDocument.defaultView?.getComputedStyle(element).display ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/* A block element the page shows as part of the line around it */
+function showsInline(element: Element, context: Context): boolean {
+  if (!context.layout) {
+    return false;
+  }
+
+  const display = displayOf(element);
+
+  return display === "contents" || display.startsWith("inline");
+}
+
+/* A <span> the page shows on lines of its own (AI Mode's suggested questions) */
+function showsBlock(element: Element, context: Context): boolean {
+  return context.layout && /^(?:block|flex|grid|flow-root|list-item|table)$/.test(displayOf(element));
+}
+
+/*
+ * A web address worth linking to; Meta AI's redirects are unwrapped.
+ * A relative one only counts with a `base` to read it against.
+ */
+function linkTarget(href: string | null, base = ""): string | null {
   if (!href) {
     return null;
   }
 
   try {
-    const url = new URL(href, "https://invalid.example/");
+    const url = new URL(href, base || "https://invalid.example/");
 
     if (url.protocol !== "https:" && url.protocol !== "http:") {
       return null;
@@ -165,27 +300,59 @@ function linkTarget(href: string | null): string | null {
   }
 }
 
-/* A formula's LaTeX, as KaTeX and MathJax keep it for screen readers */
+/*
+ * A formula's LaTeX, as KaTeX and MathJax keep it for screen
+ * readers, or AI Mode in data-xpm-latex: on the formula when it
+ * draws it in pieces, each with its own, otherwise on its picture
+ */
 function texOf(element: Element): string | null {
   const annotation = element.querySelector('annotation[encoding="application/x-tex"]');
-  const tex = annotation?.textContent?.trim() || element.getAttribute("data-latex")?.trim();
+  const tex =
+    annotation?.textContent?.trim() ||
+    element.getAttribute("data-latex")?.trim() ||
+    element.getAttribute("data-xpm-latex")?.trim() ||
+    element.querySelector("[data-xpm-latex]")?.getAttribute("data-xpm-latex")?.trim();
 
   return tex || null;
 }
 
-function isDisplayMath(element: Element): boolean {
+function isDisplayMath(element: Element, context: Context): boolean {
   return (
     element.matches(".katex-display") ||
     element.closest(".katex-display") !== null ||
     element.getAttribute("display") === "true" ||
-    element.getAttribute("display") === "block"
+    element.getAttribute("display") === "block" ||
+    (element.matches('[data-xpm-copy-root]:not([data-xpm-math-type="inline"])') &&
+      standsAlone(element, context))
   );
+}
+
+/*
+ * AI Mode marks some formulas in a sentence "block" too
+ * (data-xpm-math-type): a formula on its own line is the only thing
+ * in the block the page lays it out in.
+ */
+function standsAlone(element: Element, context: Context): boolean {
+  let box = element.parentElement;
+
+  while (box && showsInline(box, context)) {
+    box = box.parentElement;
+  }
+
+  const text = (node: Element) => (node.textContent ?? "").replace(/[\s\u2060]/g, "");
+
+  return box !== null && text(box) === text(element);
 }
 
 function wrapInline(marker: string, text: string): string {
   const trimmed = text.trim();
 
-  if (!trimmed) {
+  // Bold in bold stays bold once: "**x**", not "****x****". And a
+  // bold ":" after a word stays plain: Markdown shows "word**:**" as is.
+  if (
+    !/[\p{L}\p{N}]/u.test(trimmed) ||
+    (marker.length > 1 && trimmed.startsWith(marker) && trimmed.endsWith(marker))
+  ) {
     return text;
   }
 
@@ -221,8 +388,24 @@ function blocks(element: Element, context: Context): string[] {
   return out.blocks;
 }
 
+/*
+ * What an element shows: its shadow root's content when it has an
+ * open one (a web component), the nodes put into a <slot>.
+ */
+function shownChildren(element: Element): Node[] {
+  if (element.tagName.toLowerCase() === "slot") {
+    const assigned = (element as HTMLSlotElement).assignedNodes?.({ flatten: true }) ?? [];
+
+    if (assigned.length > 0) {
+      return assigned;
+    }
+  }
+
+  return Array.from((element.shadowRoot ?? element).childNodes);
+}
+
 function walkChildren(element: Element, out: Output, context: Context): void {
-  for (const child of Array.from(element.childNodes)) {
+  for (const child of shownChildren(element)) {
     walk(child, out, context);
   }
 }
@@ -288,7 +471,42 @@ function asCodeWrapper(element: Element, context: Context): string | null {
 
   const label = textOutside(element, pres[0], context).replace(/\s+/g, " ").trim();
 
-  return label === "" || LANGUAGE.test(label) ? codeBlock(element, pres[0], label) : null;
+  if (label === "" || LANGUAGE.test(label)) {
+    return codeBlock(element, pres[0], label);
+  }
+
+  // "python Use code with caution." - the language, then a note
+  if (context.codeBlocks && element.matches(context.codeBlocks)) {
+    const language = label.split(" ")[0];
+
+    return codeBlock(element, pres[0], LANGUAGE.test(language) ? language : "");
+  }
+
+  return null;
+}
+
+/*
+ * A block that holds only links side by side - AI Mode's follow-up
+ * questions ("Climbing routes from Vihren Hut", "The top 5 peaks"),
+ * which it draws one per line - as a list. A link in a sentence
+ * ("Are you looking for hiking routes, or ...") has text around it,
+ * so it stays in the sentence.
+ */
+function linkList(element: Element, context: Context): string | null {
+  const nodes = shownChildren(element).filter(
+    (node) => node.nodeType === 1 || (node.textContent ?? "").trim() !== "",
+  );
+  const isLink = (node: Node) =>
+    node.nodeType === 1 &&
+    ((node as Element).matches('[role="link"], a') || (node as Element).querySelector('[role="link"]') !== null);
+
+  if (nodes.length < 2 || !nodes.every(isLink)) {
+    return null;
+  }
+
+  const items = nodes.map((node) => inline(node as Element, context).trim()).filter(Boolean);
+
+  return items.length > 1 ? items.map((item) => `- ${item}`).join("\n") : null;
 }
 
 function list(element: Element, context: Context): string {
@@ -301,9 +519,15 @@ function list(element: Element, context: Context): string {
       continue;
     }
 
+    const lines = blocks(item, context).join("\n").split("\n");
+
+    // An item with nothing to show (a spacer, a hidden chip)
+    if (!lines.join("").trim()) {
+      continue;
+    }
+
     const marker = ordered ? `${number++}.` : "-";
     const indent = " ".repeat(marker.length + 1);
-    const lines = blocks(item, context).join("\n").split("\n");
 
     items.push(
       [`${marker} ${lines[0] ?? ""}`.trimEnd(), ...lines.slice(1).map((line) => (line ? indent + line : line))].join(
@@ -388,7 +612,8 @@ function ariaTable(element: Element, context: Context): string {
 
 function walk(node: Node, out: Output, context: Context): void {
   if (node.nodeType === 3) {
-    out.line += (node.textContent ?? "").replace(/\s+/g, " ");
+    // Not the invisible word joiners AI Mode puts after its formulas
+    out.line += (node.textContent ?? "").replace(/\s+/g, " ").replace(/\u2060/g, "");
     return;
   }
 
@@ -400,11 +625,11 @@ function walk(node: Node, out: Output, context: Context): void {
   const tag = element.tagName.toLowerCase();
 
   // Formulas first: KaTeX hides its drawing from screen readers.
-  if (element.matches(".katex, .katex-display, mjx-container, math")) {
+  if (element.matches(".katex, .katex-display, mjx-container, math, [data-xpm-copy-root]")) {
     const tex = texOf(element);
 
     if (tex) {
-      if (isDisplayMath(element)) {
+      if (isDisplayMath(element, context)) {
         flush(out);
         out.blocks.push(`\\[${tex}\\]`);
       } else {
@@ -436,9 +661,16 @@ function walk(node: Node, out: Output, context: Context): void {
     return;
   }
 
-  if (/^h[1-6]$/.test(tag)) {
+  // A heading, or an element that says it's one (AI Mode's are divs)
+  const level = /^h[1-6]$/.test(tag)
+    ? Number(tag[1])
+    : element.getAttribute("role") === "heading"
+      ? Number(element.getAttribute("aria-level"))
+      : 0;
+
+  if (level >= 1 && level <= 6) {
     flush(out);
-    out.blocks.push(`${"#".repeat(Number(tag[1]))} ${inline(element, context)}`);
+    out.blocks.push(`${"#".repeat(level)} ${inline(element, context)}`);
     return;
   }
 
@@ -481,13 +713,21 @@ function walk(node: Node, out: Output, context: Context): void {
       );
       return;
     case "p":
+      if (showsInline(element, context)) {
+        walkChildren(element, out, context);
+        return;
+      }
+
       flush(out);
       walkChildren(element, out, context);
       flush(out);
       return;
     case "strong":
     case "b":
-      out.line += wrapInline("**", inline(element, context));
+      // Bold in a bold sentence is the sentence's bold
+      out.line += element.parentElement?.closest("strong, b")
+        ? inline(element, context)
+        : wrapInline("**", inline(element, context));
       return;
     case "em":
     case "i":
@@ -503,7 +743,7 @@ function walk(node: Node, out: Output, context: Context): void {
       return;
     case "a": {
       const text = inline(element, context).trim();
-      const target = linkTarget(element.getAttribute("href"));
+      const target = linkTarget(element.getAttribute("href"), context.base);
 
       out.line += target && text ? `[${text.replace(/[[\]]/g, "")}](${target})` : text;
       return;
@@ -523,13 +763,19 @@ function walk(node: Node, out: Output, context: Context): void {
     }
   }
 
-  if (BLOCK_TAGS.has(tag)) {
+  if (
+    (BLOCK_TAGS.has(tag) && !showsInline(element, context)) ||
+    (tag === "span" && showsBlock(element, context))
+  ) {
     const wrapped = asCodeWrapper(element, context);
+    const links = context.linkLists ? linkList(element, context) : null;
 
     flush(out);
 
     if (wrapped !== null) {
       out.blocks.push(wrapped);
+    } else if (links !== null) {
+      out.blocks.push(links);
     } else {
       walkChildren(element, out, context);
       flush(out);
@@ -548,8 +794,23 @@ function walk(node: Node, out: Output, context: Context): void {
 export function elementToMarkdown(
   element: Element,
   skip = "",
+  options: {
+    codeBlocks?: string;
+    relativeLinks?: boolean;
+    linkLists?: boolean;
+    layout?: boolean;
+    keep?: string;
+  } = {},
 ): { markdown: string; images: { url: string; alt: string }[] } {
-  const context: Context = { skip, images: [] };
+  const context: Context = {
+    skip,
+    keep: options.keep ?? "",
+    codeBlocks: options.codeBlocks ?? "",
+    linkLists: options.linkLists ?? false,
+    layout: options.layout ?? false,
+    base: options.relativeLinks ? element.baseURI : "",
+    images: [],
+  };
 
   return {
     markdown: blocks(element, context).join("\n\n"),
@@ -647,11 +908,12 @@ export function readDomConversation(site: DomSite, root: ParentNode): SiteMessag
   const outer = found.filter(
     (element) => !found.some((other) => other !== element && other.contains(element)),
   );
+  const roles = outer.map((element) => rules.role(element));
 
   return outer.flatMap((element, index): SiteMessage[] => {
-    const role = rules.role(element);
+    const role = roles[index];
 
-    if (!role) {
+    if (!role || (rules.answeredOnly && role === "user" && roles[index + 1] !== "assistant")) {
       return [];
     }
 
@@ -665,9 +927,12 @@ export function readDomConversation(site: DomSite, root: ParentNode): SiteMessag
       return text ? [{ id: id || `user-${index}`, role, parts: [{ kind: "text", text }] }] : [];
     }
 
-    const { markdown, images } = elementToMarkdown(content, rules.skip);
+    const { markdown, images } = elementToMarkdown(content, rules.skip, rules);
     const parts = partsOf(markdown, images);
+    const sources = rules.sources?.(element) ?? [];
 
-    return parts.length > 0 ? [{ id: id || `assistant-${index}`, role, parts }] : [];
+    return parts.length > 0
+      ? [{ id: id || `assistant-${index}`, role, parts, ...(sources.length > 0 ? { sources } : {}) }]
+      : [];
   });
 }

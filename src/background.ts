@@ -34,6 +34,7 @@ import {
 } from "./link-download.ts";
 import {
   CHAT_SITE_NAMES,
+  ON_DEMAND_SITES,
   PAGE_READ_SITES,
   getChatSite,
   isChatConversationUrl,
@@ -666,11 +667,19 @@ async function hasContentScript(tabId: number): Promise<boolean> {
  * installed or updated. A tab open since before is reloaded, as the
  * popup does it (see popup.ts) - the page waits for its content
  * script, ChatGPT's page bridge for the page's own first requests.
- * False when the content script doesn't come in time.
+ * A site the manifests leave out gets it put in: the shortcut lets
+ * AI Exporter into the tab ("activeTab"). False when the content
+ * script doesn't come in time.
  */
-async function ensureContentScript(tabId: number): Promise<boolean> {
+async function ensureContentScript(tabId: number, site: ChatSite): Promise<boolean> {
   if (await hasContentScript(tabId)) {
     return true;
+  }
+
+  if (ON_DEMAND_SITES.includes(site)) {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+
+    return hasContentScript(tabId);
   }
 
   await chrome.tabs.reload(tabId);
@@ -740,9 +749,17 @@ async function copyChatWithShortcut(
   }
 
   const tabId = tab.id;
+  const site = getChatSite(tab.url);
 
-  if (!getChatSite(tab.url)) {
+  if (!site) {
     flashBadge(tabId, t("popup.error.openSupportedSite"));
+
+    return;
+  }
+
+  // Not into a page with no chat on it, such as a plain Google search
+  if (ON_DEMAND_SITES.includes(site) && !isChatConversationUrl(tab.url)) {
+    flashBadge(tabId, t("popup.chat.openTitle"));
 
     return;
   }
@@ -750,7 +767,7 @@ async function copyChatWithShortcut(
   let reachable = false;
 
   try {
-    reachable = await ensureContentScript(tabId);
+    reachable = await ensureContentScript(tabId, site);
   } catch (error) {
     devError("AI Exporter: couldn't reach the chat page", error);
   }

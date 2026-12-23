@@ -3,6 +3,8 @@ import {
   CHAT_SITES,
   CHAT_SITE_ORIGINS,
   CHAT_SITE_START_URLS,
+  ON_DEMAND_SITES,
+  PAGE_READ_SITES,
   getChatSite,
   isChatConversationUrl,
   isChatSite,
@@ -83,7 +85,8 @@ describe("getChatSite", () => {
       getChatSite("https://gemini.google.com.example.com/app/1"),
     ).toBeNull();
     expect(getChatSite("http://gemini.google.com/app/1")).toBeNull();
-    expect(getChatSite("https://www.google.com/gemini")).toBeNull();
+    // Google Search (AI Mode's site), not Gemini
+    expect(getChatSite("https://www.google.com/gemini")).toBe("aimode");
     expect(getChatSite("chrome://extensions")).toBeNull();
     expect(getChatSite("https://deepseek.com/")).toBeNull();
     expect(getChatSite("https://chat.deepseek.com.example.com/")).toBeNull();
@@ -92,6 +95,26 @@ describe("getChatSite", () => {
     expect(getChatSite("https://grok.com.example.com/c/1")).toBeNull();
     expect(getChatSite("https://labs.perplexity.ai/")).toBeNull();
     expect(getChatSite("http://www.perplexity.ai/search/1")).toBeNull();
+  });
+
+  it("recognizes Google AI Mode on Google's country domains, and Gemini Enterprise", () => {
+    for (const host of ["www.google.com", "www.google.fr", "www.google.co.uk", "www.google.com.br", "www.google.bg"]) {
+      expect(getChatSite(`https://${host}/search?q=x&udm=50`), host).toBe("aimode");
+    }
+
+    expect(getChatSite("https://enterprise.gemini.google.com/cid/1/sessions/2")).toBe("geminienterprise");
+
+    for (const url of [
+      "http://www.google.com/search?udm=50",
+      "https://google.com/search?udm=50",
+      "https://mail.google.com/mail/u/0/",
+      "https://docs.google.com/document/d/1",
+      "https://www.google.example.com/search?udm=50",
+      "https://www.google.evil/search?udm=50",
+      "https://www.google.com.evil.example/search?udm=50",
+    ]) {
+      expect(getChatSite(url), url).toBeNull();
+    }
   });
 
   it("returns null for a missing or malformed URL", () => {
@@ -127,7 +150,7 @@ describe.each([
   const patterns = manifest.content_scripts.flatMap((script) => script.matches);
 
   it("gives every chat site's pages the content script", () => {
-    for (const site of CHAT_SITES) {
+    for (const site of CHAT_SITES.filter((site) => !ON_DEMAND_SITES.includes(site))) {
       expect(
         patterns.some((pattern) =>
           matchesPattern(pattern, CHAT_SITE_START_URLS[site]),
@@ -148,6 +171,19 @@ describe.each([
         pattern,
       ).toBe(true);
     }
+  });
+
+  it("leaves out the sites AI Exporter is put into on demand, and can put it in", () => {
+    for (const site of ON_DEMAND_SITES) {
+      expect(
+        patterns.some((pattern) => matchesPattern(pattern, CHAT_SITE_START_URLS[site])),
+        site,
+      ).toBe(false);
+      // Only the open chat: the backup and "Save many chats" can't reach them
+      expect(PAGE_READ_SITES, site).toContain(site);
+    }
+
+    expect(manifest.permissions).toEqual(expect.arrayContaining(["activeTab", "scripting"]));
   });
 
   it("gives it to Kimi on both of its addresses", () => {
@@ -220,6 +256,50 @@ describe("stripChatSiteSuffix", () => {
       "Trip ideas - Z.ai Chat",
     ]) {
       expect(stripChatSiteSuffix(title), title).toBe("Trip ideas");
+    }
+  });
+
+  it("removes Google Search's name in the page's language, and Gemini Enterprise's", () => {
+    for (const title of [
+      "Trip ideas - Google Search",
+      "Trip ideas - Recherche Google",
+      "Trip ideas - Google Suche",
+      "Trip ideas - Buscar con Google",
+      "Trip ideas - Поиск в Google",
+      "Trip ideas - Google 検索",
+      "Trip ideas - Gemini Enterprise",
+    ]) {
+      expect(stripChatSiteSuffix(title), title).toBe("Trip ideas");
+    }
+
+    // Only the last part, and only one around "Google"
+    expect(stripChatSiteSuffix("Google - Bing - Google Search")).toBe("Google - Bing");
+    expect(stripChatSiteSuffix("Is Google evil? - ChatGPT")).toBe("Is Google evil?");
+  });
+
+  it("knows Google Search's name in every language Google gives it", () => {
+    // As Google's tabs show them (hl=en, fr, de, es, it, pt, nl, pl, ru, uk, bg, tr, ja, ko, zh-CN, zh-TW, id, vi, ar, cs, sv, da, fi, no, el, he, th, ro, hu)
+    for (const name of [
+      "Google Search", "Recherche Google", "Google Suche", "Buscar con Google", "Cerca con Google",
+      "Pesquisa Google", "Google Zoeken", "Szukaj w Google", "Поиск в Google", "Пошук Google",
+      "Google Търсене", "Google'da Ara", "Google 検索", "Google 검색", "Google 搜索", "Google 搜尋",
+      "Penelusuran Google", "Tìm trên Google", "بحث Google\u200F", "Hledat Googlem", "Sök på Google",
+      "Google-søgning", "Google-haku", "Google-søk", "Αναζήτηση Google", "חיפוש ב-Google",
+      "ค้นหาด้วย Google", "Căutare Google", "Google-keresés",
+    ]) {
+      expect(stripChatSiteSuffix(`xyzzy - ${name}`), name).toBe("xyzzy");
+    }
+  });
+
+  it("keeps a chat's own ending that only mentions Google", () => {
+    for (const title of [
+      "Budget formulas - Google Sheets",
+      "OAuth setup - Login with Google",
+      "Ads for my shop - Google Ads",
+      "Directions - Google Maps",
+      "Hey Google - smart home",
+    ]) {
+      expect(stripChatSiteSuffix(title), title).toBe(title);
     }
   });
 });
@@ -355,6 +435,27 @@ describe("isChatConversationUrl", () => {
     expect(isChatConversationUrl("https://chat.mistral.ai/chat/projects/abc12345678")).toBe(false);
     expect(isChatConversationUrl("https://www.meta.ai/prompt/abc")).toBe(true);
     expect(isChatConversationUrl("https://www.meta.ai/")).toBe(false);
+  });
+
+  it("takes an AI Mode thread, not a search or AI Mode's start page", () => {
+    expect(isChatConversationUrl("https://www.google.com/search?q=tallest+peak&udm=50&mtid=abc")).toBe(true);
+    expect(isChatConversationUrl("https://www.google.fr/search?udm=50&q=plus+haut+sommet")).toBe(true);
+    expect(isChatConversationUrl("https://www.google.com/search?udm=50&mtid=abc&aep=26")).toBe(true);
+    expect(isChatConversationUrl("https://www.google.com/search?udm=50")).toBe(false);
+    expect(isChatConversationUrl("https://www.google.com/search?q=tallest+peak")).toBe(false);
+    expect(isChatConversationUrl("https://www.google.com/search?q=x&udm=2")).toBe(false);
+    expect(isChatConversationUrl("https://www.google.com/maps?q=x&udm=50")).toBe(false);
+    expect(isChatConversationUrl("https://www.google.com/")).toBe(false);
+  });
+
+  it("takes a Gemini Enterprise session", () => {
+    expect(
+      isChatConversationUrl(
+        "https://enterprise.gemini.google.com/cid/dd8c1999-9202-4418-8a07-64d6bbac6b73/sessions/3886901834731749376?hl=fr",
+      ),
+    ).toBe(true);
+    expect(isChatConversationUrl("https://enterprise.gemini.google.com/cid/dd8c1999-9202-4418-8a07-64d6bbac6b73")).toBe(false);
+    expect(isChatConversationUrl("https://enterprise.gemini.google.com/")).toBe(false);
   });
 
   it("rejects other sites and missing URLs", () => {
