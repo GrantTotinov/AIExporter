@@ -1006,4 +1006,117 @@ describe("thoughts and citations", () => {
     );
     expect(answer.sources).toEqual([{ title: "Paper", url: "https://paper.example/" }]);
   });
+
+  /*
+   * A Deep Research report's citation entry names its own number
+   * at [3][1] (and the page at [3][0]), as captured by
+   * Mag1cFall/Gemini-Web2API and Leechael/gemini-web-cli.
+   */
+  function reportEntry(url: string, title: string, number: number): unknown[] {
+    return [null, null, null, [["https://www.google.com/s2/favicons", url, title, null, null, url], number]];
+  }
+
+  it("exports a whole Deep Research report: ranges, own numbers, every cited page", () => {
+    const report = fillTo(18, {
+      2: "Tide pools",
+      3: "task_1",
+      4: "",
+      10: 3,
+      17: [
+        "# Tide pools\n\n## Life\n\n[cite_start]Anemones live there [cite: 2-3].\n\n## Rocks\n\nThey erode [cite: 1].",
+        [
+          null,
+          null,
+          {
+            "44": [
+              [[" [cite: 2-3]"], [reportEntry("https://b.example/", "B", 2), reportEntry("https://c.example/", "C", 3)]],
+              // The entries' own numbers win over their order.
+              [[" [cite: 1, 4]"], [reportEntry("https://d.example/", "D", 4), reportEntry("https://a.example/", "A", 1)]],
+            ],
+          },
+        ],
+      ],
+    });
+    const [, answer] = convertGeminiTurns([
+      turn(
+        "r_1",
+        prompt("Start research"),
+        reply([
+          candidate(
+            "rc_1",
+            "I've completed your research.\nhttp://googleusercontent.com/immersive_entry_chip/0\n",
+            { 30: [report] },
+          ),
+        ]),
+      ),
+    ]);
+
+    expect(bracketNotes(texts([answer])[0][0], answer.sources ?? [])).toBe(
+      "I've completed your research.\n\n# Tide pools\n\n## Life\n\nAnemones live there[1][2].\n\n## Rocks\n\nThey erode[3].",
+    );
+    // D is cited by the report but by no marker in its text.
+    expect(answer.sources).toEqual([
+      { title: "B", url: "https://b.example/" },
+      { title: "C", url: "https://c.example/" },
+      { title: "A", url: "https://a.example/" },
+      { title: "D", url: "https://d.example/" },
+    ]);
+  });
+
+  it("puts a Deep Research plan where its card is, from field 55", () => {
+    // As in a captured reply: [title, steps, time, [button], [link, 0], [edit]]
+    const plan = [
+      "Tide pools",
+      [
+        [1, "Research Websites", "(1) Find tide pool guides.\n(2) Compare regions:\n   (a) Europe\n"],
+        [2, "Analyze Results"],
+        [3, "Create Report"],
+      ],
+      "Ready in a few mins",
+      ["Start research"],
+      ["http://googleusercontent.com/deep_research_confirmation_content/0", 0],
+      ["Edit plan", [null, null, null, "Edit the research plan"]],
+    ];
+    const rich = [null, null, null, null, null, null, [0], [], { "56": plan, "70": 2 }];
+
+    expect(
+      texts(
+        convertGeminiTurns([
+          turn(
+            "r_1",
+            prompt("Research tide pools"),
+            reply([
+              candidate(
+                "rc_1",
+                "Here's the plan I've put together.\nhttp://googleusercontent.com/deep_research_confirmation_content/0\n",
+                { 12: rich },
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    ).toEqual([
+      ["Research tide pools"],
+      [
+        "Here's the plan I've put together.\n\n**Tide pools**\n\n**1. Research Websites**\n\n(1) Find tide pool guides.\n\n(2) Compare regions:\n\n(a) Europe\n\n**2. Analyze Results**\n\n**3. Create Report**",
+      ],
+    ]);
+  });
+
+  it("keeps a plan link out when there is no plan, and a huge range is one number", () => {
+    const [, answer] = convertGeminiTurns([
+      turn(
+        "r_1",
+        prompt("Q"),
+        reply([
+          candidate(
+            "rc_1",
+            "Plan:\nhttp://googleusercontent.com/deep_research_confirmation_content/0\nFact [cite: 1-999999].",
+          ),
+        ]),
+      ),
+    ]);
+
+    expect(texts([answer])).toEqual([["Plan:\nFact."]]);
+  });
 });

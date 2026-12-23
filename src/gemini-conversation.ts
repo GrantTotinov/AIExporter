@@ -731,17 +731,35 @@ function getShownCandidate(reply: unknown): unknown[] | null {
  * - links on the bare googleusercontent.com host, standing in
  *   for things the interface draws in their place - a YouTube
  *   card, a generated image, a Canvas or Deep Research document
- *   ("immersive_entry_chip"), and so on.
+ *   ("immersive_entry_chip"), a Deep Research plan
+ *   ("deep_research_confirmation_content"), and so on.
  *
  * All of it is left out, except that each document link is
- * replaced with that document, and a citation whose pages are
- * known becomes a note (see CITATIONS below). Code blocks are
- * left as they are: a reply can be about this very markup.
+ * replaced with that document, a plan link with the plan, and a
+ * citation whose pages are known becomes a note (see CITATIONS
+ * below). Code blocks are left as they are: a reply can be about
+ * this very markup.
  */
 const GEMINI_MARKUP_PATTERN =
-  /\[cite_start\]|[ \t]*\[cite:\s*\d+(?:\s*,\s*\d+)*\s*\]|<(?:FollowUp|Image)\b(?:\s+[\w:-]+(?:="[^"]*")?)*\s*\/>|https?:\/\/googleusercontent\.com\/(?:[\w-]+\/)*[\w-]+/g;
+  /\[cite_start\]|[ \t]*\[cite:\s*\d+(?:\s*-\s*\d+)?(?:\s*,\s*\d+(?:\s*-\s*\d+)?)*\s*\]|<(?:FollowUp|Image)\b(?:\s+[\w:-]+(?:="[^"]*")?)*\s*\/>|https?:\/\/googleusercontent\.com\/(?:[\w-]+\/)*[\w-]+/g;
 
 const DOCUMENT_LINK_PATTERN = /\/immersive_entry_chip\//;
+
+const PLAN_LINK_PATTERN = /\/deep_research_confirmation_content\//;
+
+/* A range wider than this is no citation ("[cite: 1-99999]") */
+const MAX_CITE_RANGE = 200;
+
+/* The numbers of a "[cite: 1, 3-5]" marker: 1, 3, 4, 5 */
+function citeNumbers(marker: string): number[] {
+  return (marker.match(/\d+(?:\s*-\s*\d+)?/g) ?? []).flatMap((part) => {
+    const [from, to = from] = part.split("-").map(Number);
+
+    return to >= from && to - from < MAX_CITE_RANGE
+      ? Array.from({ length: to - from + 1 }, (_, index) => from + index)
+      : [from];
+  });
+}
 
 const CARD_CONTENT_PATTERN =
   /^https?:\/\/googleusercontent\.com\/card_content\/\d+/;
@@ -768,8 +786,10 @@ function removeGeminiMarkup(
   text: string,
   documents: string[] = [],
   cite?: (numbers: number[]) => string,
+  plans: string[] = [],
 ): string {
   const remaining = [...documents];
+  const remainingPlans = [...plans];
   const lines: string[] = [];
   let fence: string | null = null;
   let skipBlankLine = false;
@@ -804,15 +824,17 @@ function removeGeminiMarkup(
 
     const inserted: string[] = [];
     const cleaned = line.replace(GEMINI_MARKUP_PATTERN, (match) => {
-      const citation = match.match(/\[cite:\s*([\d,\s]+)\]/);
+      const citation = match.match(/\[cite:\s*([\d,\s-]+)\]/);
 
       if (citation) {
-        return cite ? cite((citation[1].match(/\d+/g) ?? []).map(Number)) : "";
+        return cite ? cite(citeNumbers(citation[1])) : "";
       }
 
       const document = DOCUMENT_LINK_PATTERN.test(match)
         ? remaining.shift()
-        : undefined;
+        : PLAN_LINK_PATTERN.test(match)
+          ? remainingPlans.shift()
+          : undefined;
 
       if (document) {
         inserted.push(document);
@@ -846,7 +868,7 @@ function removeGeminiMarkup(
     }
   }
 
-  return [lines.join("\n"), ...remaining]
+  return [lines.join("\n"), ...remainingPlans, ...remaining]
     .map(trimText)
     .filter(Boolean)
     .join("\n\n");
@@ -863,7 +885,8 @@ function removeGeminiMarkup(
  * that each pair a marker such as " [cite: 1, 2]" with an entry
  * per number, in order, holding [favicon, url, title] at [3][0].
  * A number's first entry wins. (As HanaokaYuzu/Gemini-API reads
- * them; most replies have none.)
+ * them; most replies have none.) A Deep Research entry also names
+ * its own number at [3][1], which is taken over the order.
  */
 const CITATIONS_FIELD = 43;
 
@@ -888,16 +911,17 @@ function getCitedPages(container: unknown): Map<number, CitedPage> {
       continue;
     }
 
-    const numbers =
-      (marker.match(/\[cite:\s*([\d,\s]+)\]/)?.[1] ?? marker).match(/\d+/g) ??
-      [];
+    const numbers = citeNumbers(
+      marker.match(/\[cite:\s*([\d,\s-]+)\]/)?.[1] ?? marker,
+    );
 
-    numbers.forEach((number, index) => {
-      const url = stringValue(at(entries[index], 3, 0, 1));
-      const id = Number(number);
+    entries.forEach((entry, index) => {
+      const url = stringValue(at(entry, 3, 0, 1));
+      const own = at(entry, 3, 1);
+      const id = Number.isInteger(own) && (own as number) > 0 ? (own as number) : numbers[index];
 
-      if (url && !pages.has(id)) {
-        pages.set(id, { url, title: stringValue(at(entries[index], 3, 0, 2)) ?? "" });
+      if (url && id !== undefined && !pages.has(id)) {
+        pages.set(id, { url, title: stringValue(at(entry, 3, 0, 2)) ?? "" });
       }
     });
   }
@@ -920,11 +944,15 @@ function citeWith(
 }
 
 /*
- * A Canvas or Deep Research document: its Markdown at [4] (a
- * Canvas holding code comes fenced already) and its title at
- * [2], which is shown unless the document opens with a heading
- * of its own. [30] holds other cards too, such as YouTube
- * videos, but only documents have a body at [4].
+ * A Canvas or Deep Research document: its Markdown at [4] (or
+ * [17][0]; a Canvas holding code comes fenced already) and its
+ * title at [2], which is shown unless the document opens with a
+ * heading of its own. [30] holds other cards too, such as YouTube
+ * videos, but only documents have a body. A report still being
+ * researched has none yet.
+ *
+ * Every page a report cites is one of its sources ("Sources used
+ * in the report"), also one no marker in the text points to.
  */
 function getDocuments(candidate: unknown[], sources: ReplySources): string[] {
   const items = candidate[30];
@@ -934,15 +962,20 @@ function getDocuments(candidate: unknown[], sources: ReplySources): string[] {
   }
 
   return items.flatMap((item): string[] => {
-    const pages = getCitedPages(at(item, 17, 1));
+    const cited = getCitedPages(at(item, 17, 1));
+    const pages = cited.size > 0 ? cited : getCitedPages(at(item, 5));
     const body = removeGeminiMarkup(
-      stringValue(at(item, 4)) ?? "",
+      stringValue(at(item, 4)) || stringValue(at(item, 17, 0)) || "",
       [],
-      citeWith(pages.size > 0 ? pages : getCitedPages(at(item, 5)), sources),
+      citeWith(pages, sources),
     );
 
     if (!body) {
       return [];
+    }
+
+    for (const [, page] of [...pages].sort(([a], [b]) => a - b)) {
+      sources.add(page.url, page.title);
     }
 
     const title = stringValue(at(item, 2))?.trim();
@@ -951,6 +984,47 @@ function getDocuments(candidate: unknown[], sources: ReplySources): string[] {
       title && !/^#{1,6}\s/.test(body) ? `**${title}**\n\n${body}` : body,
     ];
   });
+}
+
+/*
+ * A Deep Research plan, from field 55 of the rich content block
+ * ([12]), where the app draws its card: [title, steps, the time it
+ * takes, [the start button], ...], each step [number, name, what it
+ * does]. Only the first step says what it does, a line per item:
+ *
+ *   **Tide pools**
+ *
+ *   **1. Research websites**
+ *
+ *   (1) Find ...
+ *
+ *   **2. Analyze results**
+ */
+const RESEARCH_PLAN_FIELD = 55;
+
+function getResearchPlan(candidate: unknown[]): string[] {
+  const plan = getSparseField(candidate[12], RESEARCH_PLAN_FIELD);
+  const steps = at(plan, 1);
+
+  if (!Array.isArray(steps)) {
+    return [];
+  }
+
+  const blocks = steps.flatMap((step, index): string[] => {
+    const name = stringValue(at(step, 1))?.trim();
+    const number = typeof at(step, 0) === "number" ? at(step, 0) : index + 1;
+    const details = (stringValue(at(step, 2)) ?? "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    return name ? [`**${number}. ${name}**`, ...details] : details;
+  });
+  const title = stringValue(at(plan, 0))?.trim();
+
+  return blocks.length > 0
+    ? [[...(title ? [`**${title}**`] : []), ...blocks].join("\n\n")]
+    : [];
 }
 
 /*
@@ -977,6 +1051,7 @@ function getReplyParts(
     text,
     getDocuments(candidate, sources),
     citeWith(getCitedPages(candidate[12]), sources),
+    getResearchPlan(candidate),
   );
   const parts: GeminiMessagePart[] = body ? [{ kind: "text", text: body }] : [];
 

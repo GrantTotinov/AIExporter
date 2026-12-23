@@ -12,6 +12,11 @@
  * it again - most never find out why - and Firefox holds the
  * update back. New sites are best added together, in one release.
  *
+ * Google Search's AI Mode and Gemini Enterprise are the exception
+ * (ON_DEMAND_SITES below): content.js is put into their tab only
+ * when the person opens AI Exporter there, which the "activeTab"
+ * permission allows without asking for anything new.
+ *
  * content.ts picks the matching loader by hostname. popup.ts uses
  * these helpers to check that the active tab is one of them and
  * to name exported files after it.
@@ -37,7 +42,9 @@ export type ChatSite =
   | "qwen"
   | "qianwen"
   | "yuanbao"
-  | "zai";
+  | "zai"
+  | "aimode"
+  | "geminienterprise";
 
 export const CHAT_SITES: readonly ChatSite[] = [
   "chatgpt",
@@ -55,6 +62,8 @@ export const CHAT_SITES: readonly ChatSite[] = [
   "qianwen",
   "yuanbao",
   "zai",
+  "aimode",
+  "geminienterprise",
 ];
 
 /* The addresses each site's pages live at; the first is its own. */
@@ -74,7 +83,17 @@ export const CHAT_SITE_ORIGINS: Record<ChatSite, readonly string[]> = {
   qianwen: ["https://www.qianwen.com"],
   yuanbao: ["https://yuanbao.tencent.com"],
   zai: ["https://chat.z.ai"],
+  aimode: ["https://www.google.com"],
+  geminienterprise: ["https://enterprise.gemini.google.com"],
 };
+
+/*
+ * Google Search runs on each country's own domain too
+ * (www.google.fr, www.google.co.uk, www.google.com.br), and AI
+ * Mode with it.
+ */
+const GOOGLE_SEARCH_ORIGIN =
+  /^https:\/\/www\.google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/;
 
 export const CHAT_SITE_NAMES: Record<ChatSite, string> = {
   chatgpt: "ChatGPT",
@@ -92,6 +111,8 @@ export const CHAT_SITE_NAMES: Record<ChatSite, string> = {
   qianwen: "Qianwen",
   yuanbao: "Yuanbao",
   zai: "Z.ai",
+  aimode: "Google AI Mode",
+  geminienterprise: "Gemini Enterprise",
 };
 
 /* The page the popup opens for a site */
@@ -111,6 +132,8 @@ export const CHAT_SITE_START_URLS: Record<ChatSite, string> = {
   qianwen: "https://www.qianwen.com/",
   yuanbao: "https://yuanbao.tencent.com/chat",
   zai: "https://chat.z.ai/",
+  aimode: "https://www.google.com/search?udm=50",
+  geminienterprise: "https://enterprise.gemini.google.com/",
 };
 
 /*
@@ -118,7 +141,22 @@ export const CHAT_SITE_START_URLS: Record<ChatSite, string> = {
  * dom-conversation.ts): only the open conversation can be exported,
  * so "Save many chats" isn't offered there.
  */
-export const PAGE_READ_SITES: readonly ChatSite[] = ["mistral", "meta"];
+export const PAGE_READ_SITES: readonly ChatSite[] = [
+  "mistral",
+  "meta",
+  "aimode",
+  "geminienterprise",
+];
+
+/*
+ * Sites the manifests don't give content.js: a site added there is
+ * a new permission, and Google Search is every person's search
+ * page. The popup and the copy shortcut put it into the tab
+ * themselves (with "activeTab" and "scripting", which ask for
+ * nothing), so only the tab the person opened AI Exporter on is
+ * read - one chat at a time, never in the background.
+ */
+export const ON_DEMAND_SITES: readonly ChatSite[] = ["aimode", "geminienterprise"];
 
 export function isChatSite(value: unknown): value is ChatSite {
   return (CHAT_SITES as readonly unknown[]).includes(value);
@@ -134,7 +172,7 @@ export function getChatSite(url: string | undefined): ChatSite | null {
 
     return (
       CHAT_SITES.find((site) => CHAT_SITE_ORIGINS[site].includes(origin)) ??
-      null
+      (GOOGLE_SEARCH_ORIGIN.test(origin) ? "aimode" : null)
     );
   } catch {
     return null;
@@ -190,9 +228,24 @@ const CONVERSATION_PATHS: Partial<Record<ChatSite, RegExp>> = {
   zai: /^\/c\/[A-Za-z0-9_-]{8,128}\/?$/,
   // Meta AI's conversation addresses vary; any page but the start one.
   meta: /^\/(?!$)[^?#]+$/,
+  geminienterprise: /\/sessions\/[A-Za-z0-9_-]{1,128}\/?$/,
 };
 
-function hasConversationId(site: ChatSite, pathname: string): boolean {
+/*
+ * An AI Mode thread is a search with udm=50, its first question in
+ * q and, once it has an answer, its id in mtid.
+ */
+function isAiModeThread(url: URL): boolean {
+  return (
+    url.pathname === "/search" &&
+    url.searchParams.get("udm") === "50" &&
+    Boolean(url.searchParams.get("q") || url.searchParams.get("mtid"))
+  );
+}
+
+function hasConversationId(site: ChatSite, url: URL): boolean {
+  const { pathname } = url;
+
   switch (site) {
     case "chatgpt":
       return /\/c\/[0-9a-f-]{36}(?:\/|$)/i.test(pathname);
@@ -212,6 +265,8 @@ function hasConversationId(site: ChatSite, pathname: string): boolean {
     }
     case "perplexity":
       return PERPLEXITY_THREAD_PATH.test(pathname);
+    case "aimode":
+      return isAiModeThread(url);
     default:
       return CONVERSATION_PATHS[site]?.test(pathname) ?? false;
   }
@@ -220,21 +275,24 @@ function hasConversationId(site: ChatSite, pathname: string): boolean {
 export function isChatConversationUrl(url: string | undefined): boolean {
   const site = getChatSite(url);
 
-  return site !== null && hasConversationId(site, new URL(url!).pathname);
+  return site !== null && hasConversationId(site, new URL(url!));
 }
 
 /*
  * The sites end the tab title with their own name ("Trip ideas
  * - ChatGPT", "Trip ideas - Claude", "Trip ideas - Google
  * Gemini", "Trip ideas - DeepSeek"); exports are named and titled
- * after the conversation alone. Gemini also puts an invisible
+ * after the conversation alone. AI Mode's tab is its first question
+ * and Google Search's name in the page's language ("- Google
+ * Search", "- Recherche Google", "- Google 検索"), so a last part
+ * of up to three words around "Google" goes too. Gemini also puts an invisible
  * left-to-right mark in front of its titles, which is dropped too.
  */
 export function stripChatSiteSuffix(title: string): string {
   return title
     .replace(/^[\u{200E}\u{200F}]+|[\u{200E}\u{200F}]+$/gu, "")
     .replace(
-      /\s*[-|·–—_]\s*(?:ChatGPT|Claude|(?:Google\s+)?Gemini|DeepSeek|Grok|Perplexity(?:\s+AI)?|(?:Microsoft\s+)?Copilot|Le\s+Chat(?:\s+(?:by\s+)?Mistral(?:\s+AI)?)?|Mistral(?:\s+AI)?|Meta\s+AI|Kimi(?:\s+AI)?|豆包|Doubao|Qwen(?:\s+Chat)?|通义千问|千问|Qianwen|腾讯元宝|元宝|Yuanbao|Z\.ai(?:\s+Chat)?)\s*$/i,
+      /\s*[-|·–—_]\s*(?:ChatGPT|Claude|(?:Google\s+)?Gemini(?:\s+Enterprise)?|Google\s+\S+|\S+(?:\s+\S{1,4})?\s+Google|DeepSeek|Grok|Perplexity(?:\s+AI)?|(?:Microsoft\s+)?Copilot|Le\s+Chat(?:\s+(?:by\s+)?Mistral(?:\s+AI)?)?|Mistral(?:\s+AI)?|Meta\s+AI|Kimi(?:\s+AI)?|豆包|Doubao|Qwen(?:\s+Chat)?|通义千问|千问|Qianwen|腾讯元宝|元宝|Yuanbao|Z\.ai(?:\s+Chat)?)\s*$/i,
       "",
     )
     .trim();

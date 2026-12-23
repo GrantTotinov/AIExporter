@@ -560,7 +560,12 @@ const IS_PERPLEXITY_SITE = /^(?:www\.)?perplexity\.ai$/.test(
   window.location.hostname,
 );
 
-/* The sites added in 2.4 (see LOAD THE SITES ADDED IN 2.4 below) */
+/*
+ * The sites added in 2.4 (see LOAD THE SITES ADDED IN 2.4 below),
+ * and Google AI Mode and Gemini Enterprise, which get this script
+ * only when the person opens AI Exporter on them (ON_DEMAND_SITES in
+ * chat-sites.ts).
+ */
 type NewSite =
   | "copilot"
   | "mistral"
@@ -570,7 +575,9 @@ type NewSite =
   | "qwen"
   | "qianwen"
   | "yuanbao"
-  | "zai";
+  | "zai"
+  | "aimode"
+  | "geminienterprise";
 
 const NEW_SITE_HOSTS: Record<string, NewSite> = {
   "copilot.microsoft.com": "copilot",
@@ -583,9 +590,15 @@ const NEW_SITE_HOSTS: Record<string, NewSite> = {
   "www.qianwen.com": "qianwen",
   "yuanbao.tencent.com": "yuanbao",
   "chat.z.ai": "zai",
+  "enterprise.gemini.google.com": "geminienterprise",
 };
 
-const NEW_SITE: NewSite | null = NEW_SITE_HOSTS[window.location.hostname] ?? null;
+/* Google Search, on each country's domain too - as in chat-sites.ts */
+const GOOGLE_SEARCH_HOST = /^www\.google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/;
+
+const NEW_SITE: NewSite | null =
+  NEW_SITE_HOSTS[window.location.hostname] ??
+  (GOOGLE_SEARCH_HOST.test(window.location.hostname) ? "aimode" : null);
 
 const IS_CHATGPT_SITE =
   !IS_CLAUDE_SITE &&
@@ -3574,6 +3587,8 @@ const NEW_SITE_NAMES: Record<NewSite, string> = {
   qianwen: "Qianwen",
   yuanbao: "Yuanbao",
   zai: "Z.ai",
+  aimode: "Google AI Mode",
+  geminienterprise: "Gemini Enterprise",
 };
 
 function storedItem(key: string): string | null {
@@ -3927,7 +3942,7 @@ async function loadCopilotConversation(
   return toExportMessages(convertCopilotHistory(data), downloadImagesLocally);
 }
 
-/* Le Chat and Meta AI: the conversation the page shows */
+/* Le Chat, Meta AI, AI Mode, Gemini Enterprise: the conversation the page shows */
 async function loadPageConversation(
   site: DomSite,
   downloadImagesLocally: boolean,
@@ -3972,6 +3987,8 @@ function loadNewSiteConversation(
       return loadCopilotConversation(downloadImagesLocally, requestedId);
     case "mistral":
     case "meta":
+    case "aimode":
+    case "geminienterprise":
       return loadPageConversation(site, downloadImagesLocally, requestedId);
   }
 }
@@ -5184,6 +5201,8 @@ async function listNewSitePage(
       );
     case "mistral":
     case "meta":
+    case "aimode":
+    case "geminienterprise":
       throw new Error(
         `${NEW_SITE_NAMES[site]} chats can only be exported one at a time, from the open chat.`,
       );
@@ -5211,6 +5230,8 @@ function conversationIdFromPath(pathname: string): string | null {
       return getCopilotConversationId(pathname);
     case "mistral":
     case "meta":
+    case "aimode":
+    case "geminienterprise":
       return null;
   }
 
