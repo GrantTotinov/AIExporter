@@ -278,22 +278,41 @@ export function isChatConversationUrl(url: string | undefined): boolean {
   return site !== null && hasConversationId(site, new URL(url!));
 }
 
+/* Google Search's name in each language, as Google's own tabs show it */
+const GOOGLE_SEARCH = [
+  "Google\\s+(?:Search|Suche|Zoeken|Търсене|検索|검색|搜索|搜尋)",
+  "Google'da\\s+Ara",
+  "Google-(?:søgning|haku|søk|keresés)",
+  "(?:Recherche|Pesquisa|Penelusuran|Căutare|Αναζήτηση|بحث|Пошук)\\s+Google",
+  "(?:Buscar|Cerca)\\s+con\\s+Google",
+  "Szukaj\\s+w\\s+Google",
+  "Поиск\\s+в\\s+Google",
+  "Tìm\\s+trên\\s+Google",
+  "Hledat\\s+Googlem",
+  "Sök\\s+på\\s+Google",
+  "חיפוש\\s+ב-Google",
+  "ค้นหาด้วย\\s+Google",
+].join("|");
+
+const SITE_SUFFIX = new RegExp(
+  `\\s*[-|·–—_]\\s*(?:ChatGPT|Claude|(?:Google\\s+)?Gemini(?:\\s+Enterprise)?|${GOOGLE_SEARCH}|DeepSeek|Grok|Perplexity(?:\\s+AI)?|(?:Microsoft\\s+)?Copilot|Le\\s+Chat(?:\\s+(?:by\\s+)?Mistral(?:\\s+AI)?)?|Mistral(?:\\s+AI)?|Meta\\s+AI|Kimi(?:\\s+AI)?|豆包|Doubao|Qwen(?:\\s+Chat)?|通义千问|千问|Qianwen|腾讯元宝|元宝|Yuanbao|Z\\.ai(?:\\s+Chat)?)\\s*$`,
+  "i",
+);
+
 /*
  * The sites end the tab title with their own name ("Trip ideas
  * - ChatGPT", "Trip ideas - Claude", "Trip ideas - Google
  * Gemini", "Trip ideas - DeepSeek"); exports are named and titled
  * after the conversation alone. AI Mode's tab is its first question
  * and Google Search's name in the page's language ("- Google
- * Search", "- Recherche Google", "- Google 検索"), so a last part
- * of up to three words around "Google" goes too. Gemini also puts an invisible
- * left-to-right mark in front of its titles, which is dropped too.
+ * Search", "- Recherche Google", "- Google 検索"): only the names
+ * in GOOGLE_SEARCH, so a chat called "Budget - Google Sheets" keeps
+ * its name. Gemini also puts an invisible left-to-right mark in
+ * front of its titles, which is dropped too.
  */
 export function stripChatSiteSuffix(title: string): string {
   return title
     .replace(/^[\u{200E}\u{200F}]+|[\u{200E}\u{200F}]+$/gu, "")
-    .replace(
-      /\s*[-|·–—_]\s*(?:ChatGPT|Claude|(?:Google\s+)?Gemini(?:\s+Enterprise)?|Google\s+\S+|\S+(?:\s+\S{1,4})?\s+Google|DeepSeek|Grok|Perplexity(?:\s+AI)?|(?:Microsoft\s+)?Copilot|Le\s+Chat(?:\s+(?:by\s+)?Mistral(?:\s+AI)?)?|Mistral(?:\s+AI)?|Meta\s+AI|Kimi(?:\s+AI)?|豆包|Doubao|Qwen(?:\s+Chat)?|通义千问|千问|Qianwen|腾讯元宝|元宝|Yuanbao|Z\.ai(?:\s+Chat)?)\s*$/i,
-      "",
-    )
+    .replace(SITE_SUFFIX, "")
     .trim();
 }

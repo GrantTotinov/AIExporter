@@ -53,6 +53,8 @@ interface DomSiteRules {
    * (display: contents), and keeps hidden copies of names in it.
    */
   layout?: boolean;
+  /* Text that looks like a button: AI Mode's names you can click for more */
+  keep?: string;
   /* The pages a reply drew on, shown beside it rather than in it */
   sources?(reply: Element): ReplySource[];
 }
@@ -147,6 +149,7 @@ const RULES: Record<DomSite, DomSiteRules> = {
     answeredOnly: true,
     linkLists: true,
     layout: true,
+    keep: 'span[role="button"]',
     sources: aiModeSources,
   },
   /*
@@ -191,6 +194,7 @@ const IMAGE_CLOSE = "";
 
 interface Context {
   skip: string;
+  keep: string;
   codeBlocks: string;
   linkLists: boolean;
   layout: boolean;
@@ -239,7 +243,7 @@ function flush(out: Output): void {
 
 function isSkipped(element: Element, context: Context): boolean {
   return (
-    element.matches(ALWAYS_SKIP) ||
+    (element.matches(ALWAYS_SKIP) && !(context.keep !== "" && element.matches(context.keep))) ||
     (context.skip !== "" && element.matches(context.skip)) ||
     (context.layout && displayOf(element) === "none")
   );
@@ -263,6 +267,11 @@ function showsInline(element: Element, context: Context): boolean {
   const display = displayOf(element);
 
   return display === "contents" || display.startsWith("inline");
+}
+
+/* A <span> the page shows on lines of its own (AI Mode's suggested questions) */
+function showsBlock(element: Element, context: Context): boolean {
+  return context.layout && /^(?:block|flex|grid|flow-root|list-item|table)$/.test(displayOf(element));
 }
 
 /*
@@ -291,28 +300,59 @@ function linkTarget(href: string | null, base = ""): string | null {
   }
 }
 
-/* A formula's LaTeX, as KaTeX and MathJax keep it for screen readers */
+/*
+ * A formula's LaTeX, as KaTeX and MathJax keep it for screen
+ * readers, or AI Mode in data-xpm-latex: on the formula when it
+ * draws it in pieces, each with its own, otherwise on its picture
+ */
 function texOf(element: Element): string | null {
   const annotation = element.querySelector('annotation[encoding="application/x-tex"]');
-  const tex = annotation?.textContent?.trim() || element.getAttribute("data-latex")?.trim();
+  const tex =
+    annotation?.textContent?.trim() ||
+    element.getAttribute("data-latex")?.trim() ||
+    element.getAttribute("data-xpm-latex")?.trim() ||
+    element.querySelector("[data-xpm-latex]")?.getAttribute("data-xpm-latex")?.trim();
 
   return tex || null;
 }
 
-function isDisplayMath(element: Element): boolean {
+function isDisplayMath(element: Element, context: Context): boolean {
   return (
     element.matches(".katex-display") ||
     element.closest(".katex-display") !== null ||
     element.getAttribute("display") === "true" ||
-    element.getAttribute("display") === "block"
+    element.getAttribute("display") === "block" ||
+    (element.matches('[data-xpm-copy-root]:not([data-xpm-math-type="inline"])') &&
+      standsAlone(element, context))
   );
+}
+
+/*
+ * AI Mode marks some formulas in a sentence "block" too
+ * (data-xpm-math-type): a formula on its own line is the only thing
+ * in the block the page lays it out in.
+ */
+function standsAlone(element: Element, context: Context): boolean {
+  let box = element.parentElement;
+
+  while (box && showsInline(box, context)) {
+    box = box.parentElement;
+  }
+
+  const text = (node: Element) => (node.textContent ?? "").replace(/[\s\u2060]/g, "");
+
+  return box !== null && text(box) === text(element);
 }
 
 function wrapInline(marker: string, text: string): string {
   const trimmed = text.trim();
 
-  // Bold in bold stays bold once: "**x**", not "****x****"
-  if (!trimmed || (marker.length > 1 && trimmed.startsWith(marker) && trimmed.endsWith(marker))) {
+  // Bold in bold stays bold once: "**x**", not "****x****". And a
+  // bold ":" after a word stays plain: Markdown shows "word**:**" as is.
+  if (
+    !/[\p{L}\p{N}]/u.test(trimmed) ||
+    (marker.length > 1 && trimmed.startsWith(marker) && trimmed.endsWith(marker))
+  ) {
     return text;
   }
 
@@ -572,7 +612,8 @@ function ariaTable(element: Element, context: Context): string {
 
 function walk(node: Node, out: Output, context: Context): void {
   if (node.nodeType === 3) {
-    out.line += (node.textContent ?? "").replace(/\s+/g, " ");
+    // Not the invisible word joiners AI Mode puts after its formulas
+    out.line += (node.textContent ?? "").replace(/\s+/g, " ").replace(/\u2060/g, "");
     return;
   }
 
@@ -584,11 +625,11 @@ function walk(node: Node, out: Output, context: Context): void {
   const tag = element.tagName.toLowerCase();
 
   // Formulas first: KaTeX hides its drawing from screen readers.
-  if (element.matches(".katex, .katex-display, mjx-container, math")) {
+  if (element.matches(".katex, .katex-display, mjx-container, math, [data-xpm-copy-root]")) {
     const tex = texOf(element);
 
     if (tex) {
-      if (isDisplayMath(element)) {
+      if (isDisplayMath(element, context)) {
         flush(out);
         out.blocks.push(`\\[${tex}\\]`);
       } else {
@@ -683,7 +724,10 @@ function walk(node: Node, out: Output, context: Context): void {
       return;
     case "strong":
     case "b":
-      out.line += wrapInline("**", inline(element, context));
+      // Bold in a bold sentence is the sentence's bold
+      out.line += element.parentElement?.closest("strong, b")
+        ? inline(element, context)
+        : wrapInline("**", inline(element, context));
       return;
     case "em":
     case "i":
@@ -719,7 +763,10 @@ function walk(node: Node, out: Output, context: Context): void {
     }
   }
 
-  if (BLOCK_TAGS.has(tag) && !showsInline(element, context)) {
+  if (
+    (BLOCK_TAGS.has(tag) && !showsInline(element, context)) ||
+    (tag === "span" && showsBlock(element, context))
+  ) {
     const wrapped = asCodeWrapper(element, context);
     const links = context.linkLists ? linkList(element, context) : null;
 
@@ -747,10 +794,17 @@ function walk(node: Node, out: Output, context: Context): void {
 export function elementToMarkdown(
   element: Element,
   skip = "",
-  options: { codeBlocks?: string; relativeLinks?: boolean; linkLists?: boolean; layout?: boolean } = {},
+  options: {
+    codeBlocks?: string;
+    relativeLinks?: boolean;
+    linkLists?: boolean;
+    layout?: boolean;
+    keep?: string;
+  } = {},
 ): { markdown: string; images: { url: string; alt: string }[] } {
   const context: Context = {
     skip,
+    keep: options.keep ?? "",
     codeBlocks: options.codeBlocks ?? "",
     linkLists: options.linkLists ?? false,
     layout: options.layout ?? false,

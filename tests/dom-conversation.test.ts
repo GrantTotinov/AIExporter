@@ -260,6 +260,46 @@ describe("readDomConversation", () => {
     ]);
   });
 
+  it("keeps AI Mode's formulas as LaTeX, the names it links and its suggestions on lines of their own", () => {
+    // As on the live page: each formula is a picture over hidden MathML, all marked "block"
+    const formula = (tex: string, text: string, display: string) => `
+      <span><div data-xpm-copy-root data-xpm-math-type="block" style="display: ${display}">
+        <img aria-hidden="true" data-xpm-latex="${tex}" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+        <div><math>${text}<annotation encoding="text/plain">${text}</annotation></math></div>
+        <svg aria-hidden="true"><text>${text}</text></svg>
+      </div>\u2060</span>`;
+
+    document.body.innerHTML = `
+      <div role="heading" aria-level="2"><span jsname="y5v2y">Solve x^2 - 5x + 6 = 0</span></div>
+      <div data-container-id="main-col"><div>
+        <div>The roots are ${formula("2", "2", "inline-block")} and ${formula("3", "3", "inline-block")}.</div>
+        <div><span style="display: block">${formula("x=\\frac{-b\\pm \\sqrt{b^{2}-4ac}}{2a}", "x=−b±b2−4ac2a", "inline-flex")}</span></div>
+        <div>Would you like to see:<span style="display: block">Practice problems?</span><span style="display: flex">The discriminant?</span></div>
+        <div>Solve <span data-xpm-copy-root data-xpm-math-type="inline" data-xpm-latex="x^2 - 5x + 6 = 0">
+          <div style="display: inline-block"><img aria-hidden="true" data-xpm-latex="x^2 "></div>
+          <div style="display: inline-block"><img aria-hidden="true" data-xpm-latex="\\hphantom{}- 5x + 6 = 0"></div>
+        </span> near <strong><u><span role="button" tabindex="0">Melbourne</span></u></strong>.
+          <div role="button" tabindex="0" aria-label="Chart options">Options</div></div>
+        <div><strong><mark><strong>Musala</strong> is the easiest</mark></strong>, and
+          <span><span>Church of the Nativity</span></span><strong>:</strong> domed.</div>
+      </div></div>`;
+
+    expect(readDomConversation("aimode", document)[1].parts).toEqual([
+      {
+        kind: "text",
+        text: [
+          "The roots are \\(2\\) and \\(3\\).",
+          "\\[x=\\frac{-b\\pm \\sqrt{b^{2}-4ac}}{2a}\\]",
+          "Would you like to see:",
+          "Practice problems?",
+          "The discriminant?",
+          "Solve \\(x^2 - 5x + 6 = 0\\) near **Melbourne**.",
+          "**Musala is the easiest**, and Church of the Nativity: domed.",
+        ].join("\n\n"),
+      },
+    ]);
+  });
+
   it("reads a Gemini Enterprise session without the answer's buttons", () => {
     document.body.innerHTML = `
       <app-chat-turns-user><div class="msg-text">Summarize the memo</div></app-chat-turns-user>

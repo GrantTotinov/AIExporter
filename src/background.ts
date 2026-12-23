@@ -757,6 +757,13 @@ async function copyChatWithShortcut(
     return;
   }
 
+  // Not into a page with no chat on it, such as a plain Google search
+  if (ON_DEMAND_SITES.includes(site) && !isChatConversationUrl(tab.url)) {
+    flashBadge(tabId, t("popup.chat.openTitle"));
+
+    return;
+  }
+
   let reachable = false;
 
   try {

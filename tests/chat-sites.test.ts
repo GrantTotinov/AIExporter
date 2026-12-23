@@ -276,6 +276,32 @@ describe("stripChatSiteSuffix", () => {
     expect(stripChatSiteSuffix("Google - Bing - Google Search")).toBe("Google - Bing");
     expect(stripChatSiteSuffix("Is Google evil? - ChatGPT")).toBe("Is Google evil?");
   });
+
+  it("knows Google Search's name in every language Google gives it", () => {
+    // As Google's tabs show them (hl=en, fr, de, es, it, pt, nl, pl, ru, uk, bg, tr, ja, ko, zh-CN, zh-TW, id, vi, ar, cs, sv, da, fi, no, el, he, th, ro, hu)
+    for (const name of [
+      "Google Search", "Recherche Google", "Google Suche", "Buscar con Google", "Cerca con Google",
+      "Pesquisa Google", "Google Zoeken", "Szukaj w Google", "Поиск в Google", "Пошук Google",
+      "Google Търсене", "Google'da Ara", "Google 検索", "Google 검색", "Google 搜索", "Google 搜尋",
+      "Penelusuran Google", "Tìm trên Google", "بحث Google\u200F", "Hledat Googlem", "Sök på Google",
+      "Google-søgning", "Google-haku", "Google-søk", "Αναζήτηση Google", "חיפוש ב-Google",
+      "ค้นหาด้วย Google", "Căutare Google", "Google-keresés",
+    ]) {
+      expect(stripChatSiteSuffix(`xyzzy - ${name}`), name).toBe("xyzzy");
+    }
+  });
+
+  it("keeps a chat's own ending that only mentions Google", () => {
+    for (const title of [
+      "Budget formulas - Google Sheets",
+      "OAuth setup - Login with Google",
+      "Ads for my shop - Google Ads",
+      "Directions - Google Maps",
+      "Hey Google - smart home",
+    ]) {
+      expect(stripChatSiteSuffix(title), title).toBe(title);
+    }
+  });
 });
 
 describe("isChatConversationUrl", () => {
