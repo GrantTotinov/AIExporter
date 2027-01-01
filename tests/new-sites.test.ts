@@ -5,6 +5,7 @@ import {
   getKimiConversationId,
   parseKimiConversationList,
   parseKimiMessagesPage,
+  pickKimiToken,
   readKimiToken,
 } from "../src/kimi-conversation";
 import {
@@ -120,6 +121,47 @@ describe("Kimi", () => {
       nextCursor: "next",
     });
     expect(() => parseKimiMessagesPage({ error: "unauthenticated" })).toThrow(/Kimi/);
+  });
+
+  it("takes a page without a list for an empty one, and nothing else (issue #23)", () => {
+    const message = { id: "u1", role: "user" };
+
+    expect(parseKimiMessagesPage({})).toEqual({ messages: [], nextPageToken: "" });
+    expect(parseKimiMessagesPage({ messages: null, nextPageToken: "p2" })).toEqual({
+      messages: [],
+      nextPageToken: "p2",
+    });
+    expect(
+      parseKimiMessagesPage({ code: 0, data: { messages: [message], nextPageToken: "p2" } }),
+    ).toEqual({ messages: [message], nextPageToken: "p2" });
+    expect(() => parseKimiMessagesPage({ code: "not_found", message: "secret" })).toThrow(
+      /^Kimi API request failed: not_found$/,
+    );
+    expect(() => parseKimiMessagesPage({ code: 5, data: {} })).toThrow(/failed: 5$/);
+    expect(() => parseKimiMessagesPage({ code: "unauthenticated" })).toThrow(/^Sign in to Kimi/);
+    expect(() => parseKimiMessagesPage({ code: "resource_exhausted" })).toThrow(/too many/);
+    expect(() => parseKimiMessagesPage({ items: ["secret"], total: 1 })).toThrow(
+      /unexpected conversation format\. Fields: items, total$/,
+    );
+    expect(() => parseKimiMessagesPage({ messages: "secret" })).toThrow(/Fields: messages$/);
+    expect(() => parseKimiMessagesPage(null)).toThrow(/unexpected/);
+  });
+
+  it("finds the token where the web app keeps it, and never takes a refresh token", () => {
+    const now = Date.UTC(2027, 0, 1);
+    const jwt = (typ: string, hours: number): string =>
+      `h.${btoa(JSON.stringify({ typ, exp: now / 1000 + hours * 3600 })).replace(/=+$/, "")}.s`;
+    const access = jwt("access", 1);
+    const expired = jwt("access", -1);
+    const refresh = jwt("refresh", 999);
+
+    expect(pickKimiToken([["access_token", "opaque"]], access, now)).toBe("opaque");
+    expect(pickKimiToken([["access_token", access]], jwt("access", 9), now)).toBe(access);
+    expect(pickKimiToken([["access_token", expired], ["kimi_token", access]], "", now)).toBe(access);
+    expect(pickKimiToken([["refresh_token", refresh]], access, now)).toBe(access);
+    expect(pickKimiToken([["refresh_token", refresh], ["auth", refresh]], "", now)).toBeNull();
+    expect(pickKimiToken([["access_token", expired]], "", now)).toBe(expired);
+    expect(pickKimiToken([["theme", access]], "not a token", now)).toBeNull();
   });
 });
 

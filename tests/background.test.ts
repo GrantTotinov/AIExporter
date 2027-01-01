@@ -2016,6 +2016,73 @@ describe("background.ts download flow (Chrome + Firefox parity)", () => {
       expect(downloadsDownload).not.toHaveBeenCalled();
     });
 
+    /* Kimi in tab 7, with six chats that answer as `load` says, then CHAT */
+    function kimiTab(load: () => unknown): void {
+      const chats = Array.from({ length: 6 }, (_, index) => ({ ...CHAT, id: `kimi-chat-${index}` }));
+
+      tabsSendMessage.mockImplementation(
+        async (_tabId: number, message: { type: string; conversationId?: string }) => {
+          switch (message.type) {
+            case "AIEXPORTER_PING":
+              return { ok: true, host: "www.kimi.com" };
+            case "LIST_CONVERSATIONS_PAGE":
+              return { success: true, data: { conversations: [...chats, CHAT], nextCursor: null } };
+            case "LOAD_CONVERSATION":
+              return message.conversationId === CHAT.id
+                ? { success: true, data: { messages: MESSAGES, images: [] } }
+                : load();
+          }
+        },
+      );
+      tabsQuery.mockResolvedValue([{ id: 7 }]);
+    }
+
+    /* backUpNow(), without waiting out its pauses and retries */
+    async function backUpQuickly(): Promise<any> {
+      vi.useFakeTimers();
+
+      try {
+        const run = backUpNow();
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        return await run;
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+
+    it("goes on past chats with nothing in them (issue #23)", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      kimiTab(() => ({ success: true, data: { messages: [], images: [] } }));
+
+      const { data } = await backUpQuickly();
+
+      expect(data).toMatchObject({ saved: 1, failed: 6 });
+      expect(data.sites.kimi.error).toBeUndefined();
+      // Not marked as saved: tried again next time
+      expect(localStorageItems.autoBackupSaved).toMatchObject({
+        chats: { kimi: { [CHAT.id]: CHAT.updatedAt } },
+      });
+    });
+
+    it("says why a site's chats couldn't be saved, when it stops", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+      kimiTab(() => ({ success: false, error: "Kimi API request failed: not_found" }));
+
+      const { data } = await backUpQuickly();
+
+      expect(data).toMatchObject({ saved: 0, failed: 5 });
+      expect(data.sites.kimi.error).toBe(
+        "Kimi stopped answering. The rest is saved next time. (Kimi API request failed: not_found)",
+      );
+      expect(warn).toHaveBeenCalledWith(
+        "AI Exporter: couldn't back up a chat",
+        "kimi-chat-0",
+        "Kimi API request failed: not_found",
+      );
+    });
+
     it("turns itself off when the browser asks where to save each file", async () => {
       downloadsSearch.mockResolvedValue([{ state: "interrupted", error: "USER_CANCELED" }]);
 
