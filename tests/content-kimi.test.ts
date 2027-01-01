@@ -77,6 +77,24 @@ describe("content.ts on www.kimi.com", () => {
     ]);
   });
 
+  it("reads on past a page with no messages, which Kimi sends without a list", async () => {
+    page.fetchMock
+      .mockResolvedValueOnce(jsonResponse({ nextPageToken: "p2" }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          messages: [{ id: "u1", role: "user", blocks: [{ text: { content: "Rice?" } }] }],
+          nextPageToken: "p3",
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({}));
+
+    const response = await page.send({ type: "LOAD_CONVERSATION", downloadImagesLocally: false });
+
+    expect(response.data.messages.map((message: { content: string }) => message.content)).toEqual([
+      "Rice?",
+    ]);
+  });
+
   it("asks the person to sign in without a token", async () => {
     window.localStorage.clear();
 

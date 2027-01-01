@@ -17,6 +17,47 @@ export type ReleaseNote = [heading: string, text: string, kind?: "fix"];
  */
 
 export const RELEASE_NOTES: Record<string, Record<Locale, ReleaseNote[]>> = {
+  "3.4.1": {
+    en: [
+      ["Kimi backup", "Automatic backup no longer stops at Kimi chats that have no messages. When a site's chats can't be saved, Settings now shows the reason.", "fix"],
+    ],
+    de: [
+      ["Kimi-Sicherung", "Die automatische Sicherung bleibt nicht mehr an Kimi-Chats ohne Nachrichten hängen. Lassen sich die Chats einer Website nicht speichern, zeigen die Einstellungen jetzt den Grund.", "fix"],
+    ],
+    es: [
+      ["Copia de seguridad de Kimi", "La copia de seguridad automática ya no se detiene en los chats de Kimi sin mensajes. Si los chats de un sitio no se pueden guardar, Ajustes muestra ahora el motivo.", "fix"],
+    ],
+    fr: [
+      ["Sauvegarde de Kimi", "La sauvegarde automatique ne s'arrête plus sur les conversations Kimi sans messages. Quand les conversations d'un site ne peuvent pas être enregistrées, les Paramètres en affichent désormais la raison.", "fix"],
+    ],
+    hi: [
+      ["Kimi बैकअप", "अपने-आप बैकअप अब बिना मैसेज वाली Kimi चैट पर नहीं रुकता। किसी साइट की चैट सेव न हो पाने पर सेटिंग्स अब वजह दिखाती हैं।", "fix"],
+    ],
+    id: [
+      ["Cadangan Kimi", "Pencadangan otomatis tidak lagi berhenti pada obrolan Kimi yang tidak berisi pesan. Jika obrolan suatu situs tidak bisa disimpan, Pengaturan kini menampilkan alasannya.", "fix"],
+    ],
+    it: [
+      ["Backup di Kimi", "Il backup automatico non si ferma più sulle chat di Kimi senza messaggi. Se le chat di un sito non possono essere salvate, le Impostazioni ora mostrano il motivo.", "fix"],
+    ],
+    ja: [
+      ["Kimi のバックアップ", "メッセージのない Kimi チャットで自動バックアップが止まらなくなりました。サイトのチャットを保存できないときは、設定に理由が表示されます。", "fix"],
+    ],
+    ko: [
+      ["Kimi 백업", "메시지가 없는 Kimi 채팅에서 자동 백업이 더 이상 멈추지 않습니다. 사이트의 채팅을 저장할 수 없으면 이제 설정에 이유가 표시됩니다.", "fix"],
+    ],
+    pt: [
+      ["Backup do Kimi", "O backup automático não para mais em chats do Kimi sem mensagens. Quando os chats de um site não podem ser salvos, as Configurações agora mostram o motivo.", "fix"],
+    ],
+    ru: [
+      ["Резервное копирование Kimi", "Автоматическое резервное копирование больше не останавливается на чатах Kimi без сообщений. Если чаты сайта не удаётся сохранить, в настройках теперь указана причина.", "fix"],
+    ],
+    tr: [
+      ["Kimi yedeklemesi", "Otomatik yedekleme artık mesajı olmayan Kimi sohbetlerinde durmuyor. Bir sitenin sohbetleri kaydedilemediğinde Ayarlar artık nedenini gösteriyor.", "fix"],
+    ],
+    zh: [
+      ["Kimi 备份", "自动备份不再因没有消息的 Kimi 聊天而中断。某个网站的聊天无法保存时，设置中现在会显示原因。", "fix"],
+    ],
+  },
   "3.4.0": {
     en: [
       ["Patch notes", "Settings has a new Patch notes section: what's new and what's fixed in every version of AI Exporter, from the first one."],
@@ -1219,6 +1260,7 @@ export const RELEASE_NOTES: Record<string, Record<Locale, ReleaseNote[]>> = {
  * in Settings. Every version in RELEASE_NOTES has one.
  */
 export const RELEASE_DATES: Record<string, string> = {
+  "3.4.1": "2027-01-01",
   "3.4.0": "2026-12-17",
   "3.3.1": "2026-12-17",
   "3.3.0": "2026-12-16",

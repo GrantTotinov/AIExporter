@@ -126,7 +126,7 @@ import {
   kimiMessagesBody,
   parseKimiConversationList,
   parseKimiMessagesPage,
-  readKimiToken,
+  pickKimiToken,
 } from "./kimi-conversation.ts";
 import {
   DOUBAO_HEADERS,
@@ -3664,7 +3664,7 @@ async function loadKimiConversation(
     messages.push(...parsed.messages);
     reportProgress(messages.length);
 
-    if (!parsed.nextPageToken || parsed.nextPageToken === pageToken || parsed.messages.length === 0) {
+    if (!parsed.nextPageToken || parsed.nextPageToken === pageToken) {
       break;
     }
 
@@ -3675,7 +3675,7 @@ async function loadKimiConversation(
 }
 
 function kimiRequestHeaders(): Record<string, string> {
-  const token = readKimiToken(storedItem("access_token"));
+  const token = pickKimiToken(storedEntries(), cookieValue("kimi-auth"), Date.now());
 
   if (!token) {
     throw new Error("Sign in to Kimi to export this conversation.");

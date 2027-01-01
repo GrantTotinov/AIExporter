@@ -1603,6 +1603,9 @@ async function scheduleBackup(soon = false): Promise<void> {
 /* The chat tab is gone: closed, or showing another site now */
 class TabUnavailableError extends Error {}
 
+/* The site answered, but the chat has nothing in it to save */
+class EmptyChatError extends Error {}
+
 /* The browser asked where to save a backup file, and nobody chose */
 class SaveAsError extends Error {}
 
@@ -1736,7 +1739,7 @@ async function loadBackupFiles(
       });
 
       if (!data.messages?.length) {
-        throw new Error(t("popup.error.noMessagesFound"));
+        throw new EmptyChatError(t("popup.error.noMessagesFound"));
       }
 
       return await buildBackupFiles(
@@ -1750,7 +1753,11 @@ async function loadBackupFiles(
     } catch (error) {
       const delay = retryDelay(error, attempt);
 
-      if (error instanceof TabUnavailableError || delay === null) {
+      if (
+        error instanceof TabUnavailableError ||
+        error instanceof EmptyChatError ||
+        delay === null
+      ) {
         throw error;
       }
 
@@ -1936,11 +1943,19 @@ async function backupSite(
           break;
         }
 
-        devError("AI Exporter: couldn't back up a chat", conversation.id, error);
+        // In the released version too, so a bug report can say what went wrong
+        console.warn("AI Exporter: couldn't back up a chat", conversation.id, errorText(error));
         result.failed++;
 
+        // An empty chat is an answer: the site is fine, on to the next chat
+        if (error instanceof EmptyChatError) {
+          failuresInARow = 0;
+          await sleep(PAUSE_BETWEEN_CHATS_MS);
+          continue;
+        }
+
         if (++failuresInARow >= BACKUP_FAILURES_IN_A_ROW) {
-          result.error = t("backup.error.siteFailed", { site: CHAT_SITE_NAMES[site] });
+          result.error = `${t("backup.error.siteFailed", { site: CHAT_SITE_NAMES[site] })} (${errorText(error).slice(0, 200)})`;
           break;
         }
 

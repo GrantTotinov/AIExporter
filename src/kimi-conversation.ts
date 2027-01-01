@@ -13,7 +13,9 @@
  *        { pageToken, pageSize, projectId: "", filterTypes: [1] }
  *
  * Both want the token the web app keeps in localStorage
- * ("access_token") as a Bearer header. A message has a role and
+ * ("access_token") as a Bearer header. The JSON is protobuf's: a
+ * field that is empty is left out, so a page with no messages is
+ * {}, without a "messages" list. A message has a role and
  * blocks: { text: { content } } for what it says and { think:
  * { content } } for the reasoning before it. A reply that searched
  * the web marks each citation in its text with a private-use
@@ -71,6 +73,61 @@ export function readKimiToken(raw: string | null): string | null {
   }
 }
 
+/* What a JWT says about itself, or null for anything else */
+function jwtClaims(token: string): Record<string, unknown> | null {
+  const payload = /^[\w-]+\.([\w-]+)\.[\w-]+$/.exec(token)?.[1];
+
+  if (!payload) {
+    return null;
+  }
+
+  try {
+    const claims: unknown = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
+
+    return isRecord(claims) ? claims : null;
+  } catch {
+    return null;
+  }
+}
+
+function isExpired(claims: Record<string, unknown> | null, now: number): boolean {
+  return typeof claims?.exp === "number" && claims.exp * 1000 <= now;
+}
+
+/*
+ * The token for the API: "access_token", unless it's missing or has
+ * expired and the web app keeps a valid one elsewhere - under another
+ * name in localStorage, or in the "kimi-auth" cookie. A refresh token
+ * isn't one: the API refuses it. An expired token is still better
+ * than none, since this computer's clock may be the one that's wrong.
+ */
+export function pickKimiToken(
+  entries: [key: string, value: string | null][],
+  cookie: string,
+  now: number,
+): string | null {
+  const main = readKimiToken(entries.find(([key]) => key === "access_token")?.[1] ?? null);
+
+  if (main && !isExpired(jwtClaims(main), now)) {
+    return main;
+  }
+
+  const others = entries
+    .filter(([key]) => /kimi|token|auth/i.test(key) && !/refresh/i.test(key))
+    .map(([, value]) => readKimiToken(value) ?? "");
+  const valid = [...others, cookie].flatMap((token) => {
+    const claims = jwtClaims(token);
+
+    return claims && claims.typ !== "refresh" && !isExpired(claims, now)
+      ? [{ token, access: claims.typ === "access", exp: Number(claims.exp) || 0 }]
+      : [];
+  });
+
+  valid.sort((a, b) => Number(b.access) - Number(a.access) || b.exp - a.exp);
+
+  return valid[0]?.token ?? main;
+}
+
 /* The headers the web app's own requests carry */
 export function kimiHeaders(
   token: string,
@@ -91,17 +148,61 @@ export function kimiMessagesBody(chatId: string, pageToken: string): string {
   return JSON.stringify({ chatId, pageSize: 100, pageToken });
 }
 
+/* An error Kimi answered with in place of the messages, or null */
+function kimiError(data: Record<string, unknown>): Error | null {
+  const code = idValue(data.code);
+
+  if (!code || code === "0" || /^ok$/i.test(code)) {
+    return null;
+  }
+
+  if (code === "unauthenticated") {
+    return new Error("Sign in to Kimi to export this conversation.");
+  }
+
+  // "too many" has the backup wait as long as after a 429 (see isRateLimited)
+  return new Error(
+    `Kimi API request failed: ${code.slice(0, 60)}${code === "resource_exhausted" ? " (too many requests)" : ""}`,
+  );
+}
+
+/*
+ * A page of messages, wrapped in "data" or not. One without a list
+ * has no messages (see the top) - but only when it holds nothing
+ * else: an answer of another shape is an error that names its
+ * fields, never an empty chat.
+ */
 export function parseKimiMessagesPage(data: unknown): {
   messages: Record<string, unknown>[];
   nextPageToken: string;
 } {
-  if (!isRecord(data) || !Array.isArray(data.messages)) {
+  if (!isRecord(data)) {
     throw unexpectedFormat("Kimi");
   }
 
+  const page = data.messages === undefined && isRecord(data.data) ? data.data : data;
+
+  if (!Array.isArray(page.messages)) {
+    const error = kimiError(data) ?? kimiError(page);
+
+    if (error) {
+      throw error;
+    }
+
+    const fields = Object.keys(page).filter(
+      (key) => key !== "nextPageToken" && (key !== "messages" || page.messages !== null),
+    );
+
+    if (fields.length > 0) {
+      throw new Error(
+        `${unexpectedFormat("Kimi").message} Fields: ${fields.slice(0, 10).join(", ").slice(0, 120)}`,
+      );
+    }
+  }
+
   return {
-    messages: records(data.messages),
-    nextPageToken: stringValue(data.nextPageToken),
+    messages: records(page.messages),
+    nextPageToken: stringValue(page.nextPageToken),
   };
 }
 
